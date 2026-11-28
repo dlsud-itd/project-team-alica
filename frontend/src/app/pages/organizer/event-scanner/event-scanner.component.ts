@@ -114,6 +114,7 @@ export class EventScannerComponent implements OnInit, OnDestroy {
   private lastCodeAt = 0;
   private resultTimer: ReturnType<typeof setTimeout> | undefined;
   private debounceNoticeTimer: ReturnType<typeof setTimeout> | undefined;
+  private scanErrorTimer: ReturnType<typeof setTimeout> | undefined;
 
   // Face scanning state & loop
   private faceScanInterval: ReturnType<typeof setInterval> | undefined;
@@ -146,6 +147,7 @@ export class EventScannerComponent implements OnInit, OnDestroy {
     this.camera.stop();
     clearTimeout(this.resultTimer);
     clearTimeout(this.debounceNoticeTimer);
+    clearTimeout(this.scanErrorTimer);
   }
 
   loadStations(): void {
@@ -294,7 +296,7 @@ export class EventScannerComponent implements OnInit, OnDestroy {
 
   private async checkFaceInFrame(): Promise<void> {
     if (this.scanMode() === 'qr') return;
-    if (this.processing() || this.lastResult() || this.faceScanningBusy) return;
+    if (this.processing() || this.lastResult() || this.faceScanningBusy || this.scanError()) return;
 
     const now = Date.now();
     if (now - this.lastFaceScanAt < this.FACE_SCAN_DEBOUNCE_MS) return;
@@ -378,6 +380,7 @@ export class EventScannerComponent implements OnInit, OnDestroy {
     }
     if (this.processing()) return;
 
+    clearTimeout(this.scanErrorTimer);
     this.scanError.set('');
     this.processing.set(true);
 
@@ -412,6 +415,10 @@ export class EventScannerComponent implements OnInit, OnDestroy {
         error: (err: unknown) => {
           this.processing.set(false);
           this.scanError.set('Face verification failed. Please try again or scan QR pass.');
+          clearTimeout(this.scanErrorTimer);
+          this.scanErrorTimer = setTimeout(() => {
+            this.scanError.set('');
+          }, 2000);
           this.diagnostics.error('api', 'Event face scan request failed', {
             eventId,
             boothId: stationId,
@@ -436,6 +443,7 @@ export class EventScannerComponent implements OnInit, OnDestroy {
     }
     if (!cleanCode || this.processing()) return;
 
+    clearTimeout(this.scanErrorTimer);
     this.scanError.set('');
     this.processing.set(true);
 

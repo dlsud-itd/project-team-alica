@@ -326,4 +326,26 @@ describe('Scanner', () => {
 
     expect(api.scan).not.toHaveBeenCalled();
   });
+
+  it('displays face verification failed message for 2 seconds when submitFace fails', async () => {
+    await create();
+    vi.useFakeTimers();
+    try {
+      const sampleDescriptor = new Array(128).fill(0.1);
+      api.scan.mockReturnValue(throwError(() => new Error('Face mismatch')));
+
+      component.submitFace(sampleDescriptor);
+      expect(component.scanError()).toContain('Face verification failed');
+
+      // After 1.9s, still visible
+      vi.advanceTimersByTime(1900);
+      expect(component.scanError()).toContain('Face verification failed');
+
+      // After 2.0s, clears
+      vi.advanceTimersByTime(100);
+      expect(component.scanError()).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

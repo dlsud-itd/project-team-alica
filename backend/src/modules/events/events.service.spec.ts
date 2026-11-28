@@ -88,6 +88,7 @@ describe('EventsService', () => {
         findMany: vi.fn().mockResolvedValue([]),
         findFirst: vi.fn(),
         update: vi.fn(),
+        create: vi.fn(),
       },
       user: {
         findMany: vi.fn().mockResolvedValue([]),
@@ -242,6 +243,7 @@ describe('EventsService', () => {
         ),
       ).rejects.toBeInstanceOf(ForbiddenException);
       expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(invitationMailer.sendInvitation).not.toHaveBeenCalled();
     });
 
     it('reports invalid rows and duplicate emails without creating them', async () => {
@@ -254,7 +256,7 @@ describe('EventsService', () => {
           'Existing,Guest,existing@example.org',
         ].join('\n'),
       );
-      prisma.user.findMany.mockResolvedValue([
+      prisma.ticket.findMany.mockResolvedValue([
         { email: 'existing@example.org' },
       ]);
 
@@ -274,12 +276,54 @@ describe('EventsService', () => {
           expect.objectContaining({ row: 4, reason: 'invalid_email' }),
           expect.objectContaining({
             row: 5,
-            reason: 'email_already_registered',
+            reason: 'email_already_registered_for_event',
           }),
         ]),
       );
       expect(result).not.toHaveProperty('credentials');
       expect(prisma.user.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('adds existing registered users directly to event attendees', async () => {
+      const file = Buffer.from(
+        [
+          'First Name,Last Name,Email',
+          'Maria,Santos,maria@example.org',
+        ].join('\n'),
+      );
+      prisma.user.findMany.mockResolvedValue([
+        {
+          id: 'usr-maria',
+          email: 'maria@example.org',
+          fullName: 'Maria Santos',
+          studentId: '202300255',
+          contactNumber: '09171234567',
+          affiliation: 'DLSUD',
+        },
+      ]);
+      prisma.ticket.create.mockResolvedValue({
+        id: 'tkt-maria',
+        ticketCode: 'CHK-MARIA-1234',
+      });
+
+      const result = await service.importGuestUsers(ORGANIZER, 'evt-1', {
+        originalname: 'guests.csv',
+        buffer: file,
+      });
+
+      expect(result.summary.created).toBe(1);
+      expect(result.summary.skipped).toBe(0);
+      expect(prisma.ticket.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            event: { connect: { id: 'evt-1' } },
+            user: { connect: { id: 'usr-maria' } },
+            email: 'maria@example.org',
+          }),
+        }),
+      );
+      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(invitationMailer.sendInvitation).not.toHaveBeenCalled();
     });
 
     it('skips guests when the event is at capacity', async () => {

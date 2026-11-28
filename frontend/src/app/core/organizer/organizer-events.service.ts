@@ -34,7 +34,7 @@ export interface GuestImportResult {
     fullName: string;
     ticketId: string;
     ticketCode: string;
-    emailStatus: 'SENT' | 'FAILED';
+    emailStatus: 'SENT' | 'FAILED' | 'SKIPPED';
   }>;
   skipped: Array<{ row: number; email?: string; reason: string }>;
   emailFailures: string[];

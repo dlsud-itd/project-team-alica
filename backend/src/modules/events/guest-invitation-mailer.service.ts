@@ -10,7 +10,7 @@ interface InvitationMessage {
   eventTitle: string;
   email: string;
   fullName: string;
-  temporaryPassword: string;
+  temporaryPassword?: string;
   ticketCode: string;
 }
 
@@ -44,17 +44,26 @@ export class GuestInvitationMailer {
       width: 320,
       margin: 2,
     });
-    const text = [
+    const textLines = [
       `Hello ${message.fullName},`,
       '',
       `You have been invited to ${message.eventTitle}.`,
       `Email: ${message.email}`,
-      `Temporary password: ${message.temporaryPassword}`,
-      `Event ticket: ${message.ticketCode}`,
-      '',
-      'Your event QR ticket is attached to this email.',
-      'Sign in using these credentials. You will be required to change your password on your first login.',
-    ].join('\n');
+    ];
+    if (message.temporaryPassword) {
+      textLines.push(`Temporary password: ${message.temporaryPassword}`);
+    }
+    textLines.push(`Event ticket: ${message.ticketCode}`);
+    textLines.push('');
+    textLines.push('Your event QR ticket is attached to this email.');
+    if (message.temporaryPassword) {
+      textLines.push(
+        'Sign in using these credentials. You will be required to change your password on your first login.',
+      );
+    } else {
+      textLines.push('Sign in to your account to view your pass.');
+    }
+    const text = textLines.join('\n');
 
     await transporter.sendMail({
       from: config.from,
@@ -66,11 +75,15 @@ export class GuestInvitationMailer {
         `<p>You have been invited to <strong>${this.escapeHtml(message.eventTitle)}</strong>.</p>`,
         '<ul>',
         `<li>Email: ${this.escapeHtml(message.email)}</li>`,
-        `<li>Temporary password: <strong>${this.escapeHtml(message.temporaryPassword)}</strong></li>`,
+        message.temporaryPassword
+          ? `<li>Temporary password: <strong>${this.escapeHtml(message.temporaryPassword)}</strong></li>`
+          : '<li>Account: Log in using your existing password</li>',
         `<li>Event ticket: ${this.escapeHtml(message.ticketCode)}</li>`,
         '</ul>',
         `<p><img src="cid:${qrCodeCid}" alt="Event ticket QR code" width="240" height="240"></p>`,
-        '<p>Show this QR code when checking in. Sign in using these credentials; you will be required to change your password on your first login.</p>',
+        message.temporaryPassword
+          ? '<p>Show this QR code when checking in. Sign in using these credentials; you will be required to change your password on your first login.</p>'
+          : '<p>Show this QR code when checking in. Sign in to your account to view your event pass.</p>',
       ].join(''),
       attachments: [
         {

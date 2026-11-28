@@ -91,7 +91,7 @@ export interface GuestImportResult {
     fullName: string;
     ticketId: string;
     ticketCode: string;
-    emailStatus: 'SENT' | 'FAILED';
+    emailStatus: 'SENT' | 'FAILED' | 'SKIPPED';
   }>;
   skipped: Array<{ row: number; email?: string; reason: string }>;
   emailFailures: string[];
@@ -558,11 +558,18 @@ export class EventsService {
               mode: 'insensitive',
             },
           },
-          select: { email: true },
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            studentId: true,
+            contactNumber: true,
+            affiliation: true,
+          },
         })
       : [];
-    const existingEmails = new Set(
-      existingUsers.map((existing) => existing.email.toLowerCase()),
+    const existingUserMap = new Map(
+      existingUsers.map((existing) => [existing.email.toLowerCase(), existing]),
     );
     const existingTickets = candidates.length
       ? await this.prisma.ticket.findMany({
@@ -572,6 +579,7 @@ export class EventsService {
               in: candidates.map((guest) => guest.email),
               mode: 'insensitive',
             },
+            status: { not: TicketStatus.CANCELLED },
           },
           select: { email: true },
         })
@@ -586,8 +594,8 @@ export class EventsService {
       (event.capacity === null || activeRegistrations < event.capacity) &&
       candidates.some(
         (guest) =>
-          !existingEmails.has(guest.email) &&
-          !registeredEmails.has(guest.email),
+          !registeredEmails.has(guest.email) &&
+          !existingUserMap.has(guest.email),
       )
     ) {
       await this.invitationMailer.assertConfigured();
@@ -595,19 +603,71 @@ export class EventsService {
     const usedPasswords = new Set<string>();
 
     for (const guest of candidates) {
-      if (existingEmails.has(guest.email)) {
-        result.skipped.push({
-          row: guest.row,
-          email: guest.email,
-          reason: 'email_already_registered',
-        });
-        continue;
-      }
       if (registeredEmails.has(guest.email)) {
         result.skipped.push({
           row: guest.row,
           email: guest.email,
           reason: 'email_already_registered_for_event',
+        });
+        continue;
+      }
+      if (event.capacity !== null && activeRegistrations >= event.capacity) {
+        result.skipped.push({
+          row: guest.row,
+          email: guest.email,
+          reason: 'event_capacity_reached',
+        });
+        continue;
+      }
+
+      const existingUser = existingUserMap.get(guest.email);
+      if (existingUser) {
+        // User already has an account: register them as an attendee of this event without sending an invitation email.
+        const ticketCode = generateTicketCode();
+        let ticket: { id: string; ticketCode: string };
+        try {
+          ticket = await this.prisma.ticket.create({
+            data: {
+              event: { connect: { id: eventId } },
+              user: { connect: { id: existingUser.id } },
+              firstName: guest.firstName || existingUser.fullName.split(' ')[0] || '',
+              lastName: guest.lastName || existingUser.fullName.split(' ').slice(1).join(' ') || '',
+              email: existingUser.email,
+              studentId: guest.studentId || existingUser.studentId || null,
+              contactNumber: guest.contactNumber || existingUser.contactNumber || null,
+              affiliation: guest.affiliation || existingUser.affiliation || DEFAULT_GUEST_AFFILIATION,
+              ticketType: TicketType.REGULAR,
+              ticketCode,
+              qrPayload: ticketCode,
+              status: TicketStatus.REGISTERED,
+            },
+            select: { id: true, ticketCode: true },
+          });
+        } catch (error) {
+          if (
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === 'P2002'
+          ) {
+            result.skipped.push({
+              row: guest.row,
+              email: guest.email,
+              reason: 'email_or_registration_already_exists',
+            });
+            continue;
+          }
+          throw error;
+        }
+
+        activeRegistrations += 1;
+        registeredEmails.add(guest.email);
+
+        result.created.push({
+          id: existingUser.id,
+          email: existingUser.email,
+          fullName: existingUser.fullName,
+          ticketId: ticket.id,
+          ticketCode: ticket.ticketCode,
+          emailStatus: 'SKIPPED',
         });
         continue;
       }

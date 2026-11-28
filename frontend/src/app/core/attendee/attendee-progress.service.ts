@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, map, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { SessionResetRegistry } from '../auth/session-reset.registry';
 import { TicketProgress } from './attendee-progress.models';
 
 interface ApiResponse<T> {
@@ -17,6 +18,14 @@ export class AttendeeProgressService {
 
   /** Progress keyed by ticket code; updated by every successful load. */
   readonly byTicket = this.cache.asReadonly();
+
+  constructor() {
+    inject(SessionResetRegistry, { optional: true })?.register(() => this.reset());
+  }
+
+  reset(): void {
+    this.cache.set({});
+  }
 
   loadProgress(ticketCode: string): Observable<TicketProgress> {
     const url = `${environment.apiUrl}/registrations/${encodeURIComponent(ticketCode)}/progress`;

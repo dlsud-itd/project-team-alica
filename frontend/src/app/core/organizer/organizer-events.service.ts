@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, finalize, map, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { SessionResetRegistry } from '../auth/session-reset.registry';
 import {
   EventCheckpoint,
   EventOrganizer,
@@ -61,6 +62,19 @@ export class OrganizerEventsService {
   readonly eventsLoaded = this.eventsLoadedState.asReadonly();
   readonly loading = signal(false);
   readonly error = signal('');
+
+  constructor() {
+    inject(SessionResetRegistry, { optional: true })?.register(() => this.reset());
+  }
+
+  reset(): void {
+    this.eventState.set([]);
+    this.registrantState.set([]);
+    this.progressState.set({});
+    this.eventsLoadedState.set(false);
+    this.loading.set(false);
+    this.error.set('');
+  }
 
   readonly totalRegistrations = computed(() =>
     this.eventState().reduce((total, event) => total + event.registrations_count, 0),

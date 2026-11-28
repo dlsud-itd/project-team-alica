@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, map, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { SessionResetRegistry } from '../auth/session-reset.registry';
 import { UUID } from '../organizer/organizer.models';
 import { AdminEvent, EventReview } from './admin.models';
 
@@ -19,6 +20,15 @@ export class AdminEventsService {
   readonly events = this.eventState.asReadonly();
   /** True once the events have been fetched at least once. */
   readonly eventsLoaded = this.eventsLoadedState.asReadonly();
+
+  constructor() {
+    inject(SessionResetRegistry, { optional: true })?.register(() => this.reset());
+  }
+
+  reset(): void {
+    this.eventState.set([]);
+    this.eventsLoadedState.set(false);
+  }
 
   readonly pendingCount = computed(
     () => this.eventState().filter((event) => event.approval_status === 'Pending').length,

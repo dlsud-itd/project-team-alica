@@ -22,6 +22,7 @@ import {
 import { StaffCheckpoint } from '../../../core/staff/scanner.models';
 import { SubBoothApi } from '../../../core/staff/sub-booth-api';
 import { CategoryTagSelectorComponent } from '../../../shared/category-tag-selector/category-tag-selector.component';
+import { EventBoothsSectionComponent } from '../../../shared/event-booths-section/event-booths-section.component';
 import { EventDetailsComponent } from '../../public/event-details/event-details.component';
 
 /** Program item types. BOOTH and GATE are legacy (stations now live in the Stations tab). */
@@ -81,6 +82,7 @@ function resolveDefaultBanner(category: string): string {
     RouterLink,
     EventDetailsComponent,
     CategoryTagSelectorComponent,
+    EventBoothsSectionComponent,
   ],
   selector: 'app-event-overview',
   styleUrl: './event-overview.component.scss',

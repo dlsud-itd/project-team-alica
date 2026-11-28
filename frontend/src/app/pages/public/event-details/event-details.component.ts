@@ -18,6 +18,7 @@ import { AttendeeCertificateStatus } from '../../../core/certificates/certificat
 import { CertificateService } from '../../../core/certificates/certificate.service';
 import { splitLocationAddress } from '../../../shared/utils/location-address.util';
 import { computeEventDays, normalizeScheduleDay } from '../../../shared/utils/schedule-days.util';
+import { EventBoothsSectionComponent } from '../../../shared/event-booths-section/event-booths-section.component';
 import { environment } from '../../../../environments/environment';
 import { CelebrationDialogComponent } from '../../../shared/celebration-dialog/celebration-dialog.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -96,6 +97,7 @@ export interface EventDetail {
     StampCardComponent,
     EventCertificateCardComponent,
     CelebrationDialogComponent,
+    EventBoothsSectionComponent,
   ],
   templateUrl: './event-details.component.html',
   styleUrl: './event-details.component.scss',

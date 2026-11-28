@@ -288,6 +288,9 @@
           </section>
           }
 
+          <!-- Booths Section (hidden automatically when event has no booths) -->
+          <app-event-booths-section [checkpoints]="ev.checkpoints ?? []" />
+
           <!-- Featured Speakers Section -->
           @if (ev.speakers && ev.speakers.length > 0) {
             <section class="details-section speakers-section">

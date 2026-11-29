@@ -1,0 +1,576 @@
+<dialog
+  #rsvpDialog
+  class="rsvp-dialog"
+  closedby="any"
+  aria-labelledby="rsvp-modal-title"
+  (close)="onNativeClose()"
+>
+  @if (event(); as ev) {
+    <div class="rsvp-dialog-card">
+      <header class="modal-header">
+        <div>
+          <h1 id="rsvp-modal-title" class="modal-title">Event Registration</h1>
+          <p class="modal-subtitle">{{ ev.title }}</p>
+        </div>
+        <button
+          type="button"
+          class="modal-close-btn"
+          (click)="requestClose()"
+          aria-label="Close registration modal"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </header>
+
+      @if (!rsvpSuccess()) {
+        @if (!auth.isAuthenticated()) {
+          <div class="guest-notice">
+            <span>Registering as a guest (no account needed).</span>
+            <a routerLink="/login" (click)="requestClose()" class="guest-signin-link">Sign in</a>
+          </div>
+        }
+
+        <form [formGroup]="rsvpForm" (ngSubmit)="submitRsvp()" class="rsvp-form" novalidate>
+          @if (auth.isAuthenticated() && savedProfiles().length > 0) {
+            <div class="form-group">
+              <label for="rsvp-profile-select" class="form-label">Autofill from Saved Profile</label>
+              <select
+                id="rsvp-profile-select"
+                class="form-control"
+                [value]="selectedProfileId()"
+                (change)="onSelectProfile($event)"
+              >
+                <option value="">Default ({{ auth.user()?.fullName }})</option>
+                @for (prof of savedProfiles(); track prof.id) {
+                  <option [value]="prof.id">{{ prof.profileName }} ({{ prof.fullName }})</option>
+                }
+              </select>
+            </div>
+          }
+
+          <!-- Full Name -->
+          <div class="form-group">
+            <label for="rsvp-full-name" class="form-label">
+              Full Name <span class="required-mark" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="rsvp-full-name"
+              name="fullName"
+              type="text"
+              autocomplete="name"
+              enterkeyhint="next"
+              formControlName="fullName"
+              class="form-control"
+              placeholder="e.g. Alex Martin"
+              required
+              autofocus
+              [class.is-invalid]="isFieldInvalid('fullName')"
+              [attr.aria-invalid]="isFieldInvalid('fullName') ? 'true' : 'false'"
+              [attr.aria-describedby]="fieldDescribedBy('fullName', 'rsvp-err-fullName')"
+            />
+            @if (isFieldInvalid('fullName')) {
+              <span id="rsvp-err-fullName" class="field-error">
+                Please enter your full name (at least 2 characters).
+              </span>
+            }
+          </div>
+
+          <!-- Email Address -->
+          <div class="form-group">
+            <label for="rsvp-email" class="form-label">
+              Email Address <span class="required-mark" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="rsvp-email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              enterkeyhint="next"
+              formControlName="email"
+              class="form-control"
+              placeholder="e.g. alex.martin@dlsud.edu.ph"
+              required
+              [class.is-invalid]="isFieldInvalid('email')"
+              [attr.aria-invalid]="isFieldInvalid('email') ? 'true' : 'false'"
+              [attr.aria-describedby]="fieldDescribedBy('email', 'rsvp-err-email')"
+            />
+            @if (isFieldInvalid('email')) {
+              <span id="rsvp-err-email" class="field-error">
+                Enter an email address in the format name&#64;example.com.
+              </span>
+            }
+          </div>
+
+          <!-- Conditional Built-in: Student ID -->
+          @if (resolvedConfig().builtInFields.studentId !== 'hidden') {
+            <div class="form-group">
+              <label for="rsvp-student-id" class="form-label">
+                Student ID Number
+                @if (resolvedConfig().builtInFields.studentId === 'required') {
+                  <span class="required-mark" aria-hidden="true">*</span>
+                } @else {
+                  <span class="optional-tag">Optional</span>
+                }
+              </label>
+              <input
+                id="rsvp-student-id"
+                name="studentId"
+                type="text"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+                formControlName="studentId"
+                class="form-control"
+                placeholder="e.g. 2023-01982-MN-0"
+                [required]="resolvedConfig().builtInFields.studentId === 'required'"
+                [class.is-invalid]="isFieldInvalid('studentId')"
+                [attr.aria-invalid]="isFieldInvalid('studentId') ? 'true' : 'false'"
+                [attr.aria-describedby]="fieldDescribedBy('studentId', 'rsvp-err-studentId')"
+              />
+              @if (isFieldInvalid('studentId')) {
+                <span id="rsvp-err-studentId" class="field-error">
+                  Student ID number is required for this event.
+                </span>
+              }
+            </div>
+          }
+
+          <!-- Conditional Built-in: Contact Number -->
+          @if (resolvedConfig().builtInFields.contactNumber !== 'hidden') {
+            <div class="form-group">
+              <label for="rsvp-contact-number" class="form-label">
+                Contact Number
+                @if (resolvedConfig().builtInFields.contactNumber === 'required') {
+                  <span class="required-mark" aria-hidden="true">*</span>
+                } @else {
+                  <span class="optional-tag">Optional</span>
+                }
+              </label>
+              <input
+                id="rsvp-contact-number"
+                name="contactNumber"
+                type="tel"
+                autocomplete="tel"
+                inputmode="tel"
+                formControlName="contactNumber"
+                class="form-control"
+                placeholder="e.g. +63 917 123 4567"
+                [required]="resolvedConfig().builtInFields.contactNumber === 'required'"
+                [class.is-invalid]="isFieldInvalid('contactNumber')"
+                [attr.aria-invalid]="isFieldInvalid('contactNumber') ? 'true' : 'false'"
+                [attr.aria-describedby]="fieldDescribedBy('contactNumber', 'rsvp-err-contactNumber')"
+              />
+              @if (isFieldInvalid('contactNumber')) {
+                <span id="rsvp-err-contactNumber" class="field-error">
+                  Contact number is required for this event.
+                </span>
+              }
+            </div>
+          }
+
+          <!-- Conditional Built-in: Affiliation -->
+          @if (resolvedConfig().builtInFields.affiliation !== 'hidden') {
+            <div class="form-group">
+              <label for="rsvp-affiliation" class="form-label">
+                Affiliation / Organization
+                @if (resolvedConfig().builtInFields.affiliation === 'required') {
+                  <span class="required-mark" aria-hidden="true">*</span>
+                } @else {
+                  <span class="optional-tag">Optional</span>
+                }
+              </label>
+              <input
+                id="rsvp-affiliation"
+                name="affiliation"
+                type="text"
+                autocomplete="organization"
+                formControlName="affiliation"
+                class="form-control"
+                placeholder="e.g. College of Science and Computer Studies"
+                [required]="resolvedConfig().builtInFields.affiliation === 'required'"
+                [class.is-invalid]="isFieldInvalid('affiliation')"
+                [attr.aria-invalid]="isFieldInvalid('affiliation') ? 'true' : 'false'"
+                [attr.aria-describedby]="fieldDescribedBy('affiliation', 'rsvp-err-affiliation')"
+              />
+              @if (isFieldInvalid('affiliation')) {
+                <span id="rsvp-err-affiliation" class="field-error">
+                  Affiliation or organization is required for this event.
+                </span>
+              }
+            </div>
+          }
+
+          <!-- Dynamic Organizer-Configured Questions -->
+          @if (activeCustomFields().length > 0) {
+            <div class="custom-questions-section" formGroupName="customResponses">
+              @for (field of activeCustomFields(); track field.id) {
+                @switch (field.type) {
+                  @case ('short_text') {
+                    <div class="form-group">
+                      <label [for]="'rsvp-q-' + field.id" class="form-label">
+                        {{ field.label }}
+                        @if (field.required) {
+                          <span class="required-mark" aria-hidden="true">*</span>
+                        } @else {
+                          <span class="optional-tag">Optional</span>
+                        }
+                      </label>
+                      @if (field.helpText) {
+                        <span [id]="'rsvp-help-' + field.id" class="field-hint">{{ field.helpText }}</span>
+                      }
+                      <input
+                        [id]="'rsvp-q-' + field.id"
+                        [name]="field.id"
+                        type="text"
+                        [formControlName]="field.id"
+                        class="form-control"
+                        [maxlength]="field.maxLength ?? 200"
+                        [placeholder]="field.placeholder ?? ''"
+                        [required]="field.required"
+                        [class.is-invalid]="isCustomFieldInvalid(field.id)"
+                        [attr.aria-invalid]="isCustomFieldInvalid(field.id) ? 'true' : 'false'"
+                        [attr.aria-describedby]="customFieldDescribedBy(field)"
+                      />
+                      @if (isCustomFieldInvalid(field.id)) {
+                        <span [id]="'rsvp-err-' + field.id" class="field-error">
+                          Please complete "{{ field.label }}".
+                        </span>
+                      }
+                    </div>
+                  }
+
+                  @case ('long_text') {
+                    <div class="form-group">
+                      <label [for]="'rsvp-q-' + field.id" class="form-label">
+                        {{ field.label }}
+                        @if (field.required) {
+                          <span class="required-mark" aria-hidden="true">*</span>
+                        } @else {
+                          <span class="optional-tag">Optional</span>
+                        }
+                      </label>
+                      @if (field.helpText) {
+                        <span [id]="'rsvp-help-' + field.id" class="field-hint">{{ field.helpText }}</span>
+                      }
+                      <textarea
+                        [id]="'rsvp-q-' + field.id"
+                        [name]="field.id"
+                        rows="3"
+                        [formControlName]="field.id"
+                        class="form-control textarea-control"
+                        [maxlength]="field.maxLength ?? 2000"
+                        [placeholder]="field.placeholder ?? ''"
+                        [required]="field.required"
+                        [class.is-invalid]="isCustomFieldInvalid(field.id)"
+                        [attr.aria-invalid]="isCustomFieldInvalid(field.id) ? 'true' : 'false'"
+                        [attr.aria-describedby]="customFieldDescribedBy(field)"
+                      ></textarea>
+                      @if (isCustomFieldInvalid(field.id)) {
+                        <span [id]="'rsvp-err-' + field.id" class="field-error">
+                          Please complete "{{ field.label }}".
+                        </span>
+                      }
+                    </div>
+                  }
+
+                  @case ('number') {
+                    <div class="form-group">
+                      <label [for]="'rsvp-q-' + field.id" class="form-label">
+                        {{ field.label }}
+                        @if (field.required) {
+                          <span class="required-mark" aria-hidden="true">*</span>
+                        } @else {
+                          <span class="optional-tag">Optional</span>
+                        }
+                      </label>
+                      @if (field.helpText) {
+                        <span [id]="'rsvp-help-' + field.id" class="field-hint">{{ field.helpText }}</span>
+                      }
+                      <input
+                        [id]="'rsvp-q-' + field.id"
+                        [name]="field.id"
+                        type="text"
+                        inputmode="decimal"
+                        [formControlName]="field.id"
+                        class="form-control"
+                        [placeholder]="field.placeholder ?? 'Enter a number'"
+                        [required]="field.required"
+                        [class.is-invalid]="isCustomFieldInvalid(field.id)"
+                        [attr.aria-invalid]="isCustomFieldInvalid(field.id) ? 'true' : 'false'"
+                        [attr.aria-describedby]="customFieldDescribedBy(field)"
+                      />
+                      @if (isCustomFieldInvalid(field.id)) {
+                        <span [id]="'rsvp-err-' + field.id" class="field-error">
+                          Please enter a valid number for "{{ field.label }}".
+                        </span>
+                      }
+                    </div>
+                  }
+
+                  @case ('select') {
+                    @if ((field.options?.length ?? 0) <= 5) {
+                      <fieldset class="choice-fieldset" [attr.aria-describedby]="customFieldDescribedBy(field)">
+                        <legend class="form-label">
+                          {{ field.label }}
+                          @if (field.required) {
+                            <span class="required-mark" aria-hidden="true">*</span>
+                          } @else {
+                            <span class="optional-tag">Optional</span>
+                          }
+                        </legend>
+                        @if (field.helpText) {
+                          <span [id]="'rsvp-help-' + field.id" class="field-hint">{{ field.helpText }}</span>
+                        }
+                        <div class="choice-list">
+                          @for (option of (field.options ?? []); track option; let optIdx = $index) {
+                            <div class="choice-item">
+                              <input
+                                [id]="'rsvp-q-' + field.id + '-' + optIdx"
+                                [name]="field.id"
+                                type="radio"
+                                class="choice-input"
+                                [value]="option"
+                                [formControlName]="field.id"
+                                [attr.aria-invalid]="isCustomFieldInvalid(field.id) ? 'true' : 'false'"
+                              />
+                              <label [for]="'rsvp-q-' + field.id + '-' + optIdx" class="choice-label">
+                                {{ option }}
+                              </label>
+                            </div>
+                          }
+                        </div>
+                        @if (isCustomFieldInvalid(field.id)) {
+                          <span [id]="'rsvp-err-' + field.id" class="field-error">
+                            Please choose an option for "{{ field.label }}".
+                          </span>
+                        }
+                      </fieldset>
+                    } @else {
+                      <div class="form-group">
+                        <label [for]="'rsvp-q-' + field.id" class="form-label">
+                          {{ field.label }}
+                          @if (field.required) {
+                            <span class="required-mark" aria-hidden="true">*</span>
+                          } @else {
+                            <span class="optional-tag">Optional</span>
+                          }
+                        </label>
+                        @if (field.helpText) {
+                          <span [id]="'rsvp-help-' + field.id" class="field-hint">{{ field.helpText }}</span>
+                        }
+                        <select
+                          [id]="'rsvp-q-' + field.id"
+                          [name]="field.id"
+                          [formControlName]="field.id"
+                          class="form-control"
+                          [required]="field.required"
+                          [class.is-invalid]="isCustomFieldInvalid(field.id)"
+                          [attr.aria-invalid]="isCustomFieldInvalid(field.id) ? 'true' : 'false'"
+                          [attr.aria-describedby]="customFieldDescribedBy(field)"
+                        >
+                          <option value="">Select an option</option>
+                          @for (option of (field.options ?? []); track option) {
+                            <option [value]="option">{{ option }}</option>
+                          }
+                        </select>
+                        @if (isCustomFieldInvalid(field.id)) {
+                          <span [id]="'rsvp-err-' + field.id" class="field-error">
+                            Please choose an option for "{{ field.label }}".
+                          </span>
+                        }
+                      </div>
+                    }
+                  }
+
+                  @case ('multi_select') {
+                    <fieldset class="choice-fieldset" [attr.aria-describedby]="customFieldDescribedBy(field)">
+                      <legend class="form-label">
+                        {{ field.label }}
+                        @if (field.required) {
+                          <span class="required-mark" aria-hidden="true">*</span>
+                        } @else {
+                          <span class="optional-tag">Optional</span>
+                        }
+                      </legend>
+                      @if (field.helpText) {
+                        <span [id]="'rsvp-help-' + field.id" class="field-hint">{{ field.helpText }}</span>
+                      }
+                      <div class="choice-list">
+                        @for (option of (field.options ?? []); track option; let optIdx = $index) {
+                          <div class="choice-item">
+                            <input
+                              [id]="'rsvp-q-' + field.id + '-' + optIdx"
+                              type="checkbox"
+                              class="choice-input"
+                              [checked]="isMultiOptionSelected(field.id, option)"
+                              (change)="toggleMultiOption(field.id, option, $any($event.target).checked)"
+                            />
+                            <label [for]="'rsvp-q-' + field.id + '-' + optIdx" class="choice-label">
+                              {{ option }}
+                            </label>
+                          </div>
+                        }
+                      </div>
+                      @if (isCustomFieldInvalid(field.id)) {
+                        <span [id]="'rsvp-err-' + field.id" class="field-error">
+                          Please select at least one choice for "{{ field.label }}".
+                        </span>
+                      }
+                    </fieldset>
+                  }
+
+                  @case ('checkbox') {
+                    <div class="form-group">
+                      @if (field.helpText) {
+                        <span [id]="'rsvp-help-' + field.id" class="field-hint">{{ field.helpText }}</span>
+                      }
+                      <div class="choice-item choice-item-single">
+                        <input
+                          [id]="'rsvp-q-' + field.id"
+                          [name]="field.id"
+                          type="checkbox"
+                          class="choice-input"
+                          [formControlName]="field.id"
+                          [required]="field.required"
+                          [attr.aria-invalid]="isCustomFieldInvalid(field.id) ? 'true' : 'false'"
+                          [attr.aria-describedby]="customFieldDescribedBy(field)"
+                        />
+                        <label [for]="'rsvp-q-' + field.id" class="choice-label">
+                          {{ field.label }}
+                          @if (field.required) {
+                            <span class="required-mark" aria-hidden="true">*</span>
+                          }
+                        </label>
+                      </div>
+                      @if (isCustomFieldInvalid(field.id)) {
+                        <span [id]="'rsvp-err-' + field.id" class="field-error">
+                          Please confirm "{{ field.label }}".
+                        </span>
+                      }
+                    </div>
+                  }
+                }
+              }
+            </div>
+          }
+
+          @if (auth.isAuthenticated()) {
+            <div class="save-profile-box">
+              <div class="choice-item">
+                <input
+                  id="rsvp-save-profile"
+                  type="checkbox"
+                  formControlName="saveProfile"
+                  class="choice-input"
+                />
+                <label for="rsvp-save-profile" class="choice-label">
+                  Save my identity details for future 1-click RSVPs
+                </label>
+              </div>
+              @if (rsvpForm.controls['saveProfile']?.value) {
+                <input
+                  type="text"
+                  formControlName="profileName"
+                  class="form-control form-control-sm"
+                  aria-label="Saved profile name"
+                  placeholder="Profile label (e.g. DLSU-D Student, Personal)"
+                />
+              }
+            </div>
+          }
+
+          @if (rsvpError()) {
+            <div class="alert alert-error" role="alert" aria-live="polite">
+              <span>{{ rsvpError() }}</span>
+            </div>
+          }
+
+          <div class="modal-actions">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              (click)="requestClose()"
+              [disabled]="isSubmitting()"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="isSubmitting()"
+            >
+              @if (isSubmitting()) {
+                <span class="spinner-inline" aria-hidden="true"></span>
+                <span>Confirming...</span>
+              } @else {
+                <span>Confirm RSVP</span>
+              }
+            </button>
+          </div>
+        </form>
+      } @else {
+        @if (rsvpSuccess(); as success) {
+          <div class="rsvp-success-view" role="status" aria-live="polite">
+            <div class="success-icon-wrap" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </div>
+
+            <h2 class="success-title">RSVP Confirmed</h2>
+            <p class="success-subtitle">
+              Welcome, <strong>{{ success.attendeeName }}</strong>. Your digital ticket pass is active.
+            </p>
+
+            <div class="ticket-code-card">
+              <span class="code-label">Issued Ticket Pass Code</span>
+              <div class="code-row">
+                <code class="code-display">{{ success.ticketCode }}</code>
+                <button
+                  type="button"
+                  class="btn-copy-code"
+                  (click)="copyTicketCode(success.ticketCode)"
+                  aria-label="Copy ticket code"
+                >
+                  @if (copyFeedback()) {
+                    <span class="copied-badge">Copied</span>
+                  } @else {
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="copy-icon" aria-hidden="true">
+                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                    </svg>
+                  }
+                </button>
+              </div>
+            </div>
+
+            <div class="success-actions">
+              @if (auth.isAuthenticated()) {
+                <a
+                  [routerLink]="['/profile', success.ticketCode]"
+                  (click)="requestClose()"
+                  class="btn btn-primary btn-block"
+                >
+                  View Ticket Details
+                </a>
+              }
+              <button
+                type="button"
+                class="btn btn-secondary btn-block"
+                (click)="requestClose()"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        }
+      }
+    </div>
+  }
+</dialog>

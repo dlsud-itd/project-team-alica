@@ -516,4 +516,113 @@ describe('RegistrationsService', () => {
     const profile = await service.findForUser(mockUser);
     expect(profile.avatarUrl).toBe('data:image/jpeg;base64,abc123');
   });
+
+  describe('custom RSVP form responses', () => {
+    const customEvent = {
+      id: 'evt-custom',
+      isActive: true,
+      deletedAt: null,
+      approvalStatus: 'APPROVED',
+      capacity: 100,
+      requireStudentId: false,
+      rsvpConfig: {
+        builtInFields: {
+          studentId: 'optional',
+          contactNumber: 'required',
+          affiliation: 'required',
+        },
+        customFields: [
+          {
+            id: 'fld-shirt',
+            label: 'T-Shirt Size',
+            type: 'select',
+            required: true,
+            options: ['S', 'M', 'L'],
+          },
+          {
+            id: 'fld-note',
+            label: 'Notes',
+            type: 'short_text',
+            required: false,
+          },
+        ],
+      },
+    };
+
+    it('rejects guest registration when required custom or built-in fields are missing', async () => {
+      prisma.event.findUnique.mockResolvedValue(customEvent);
+
+      await expect(
+        service.create({
+          eventId: 'evt-custom',
+          fullName: 'Guest Attendee',
+          email: 'guest@example.com',
+          contactNumber: '09171234567',
+          affiliation: 'ACME',
+          customResponses: {},
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('stores validated built-in and custom responses and exposes them on ticket details', async () => {
+      prisma.event.findUnique.mockResolvedValue(customEvent);
+      prisma.ticket.findUnique.mockResolvedValue(null);
+      prisma.ticket.create.mockImplementation(({ data }) =>
+        Promise.resolve({ ...data, id: 'tkt-c1', status: 'REGISTERED' }),
+      );
+
+      await service.create({
+        eventId: 'evt-custom',
+        fullName: 'Guest Attendee',
+        email: 'guest@example.com',
+        contactNumber: '+63 917 123 4567',
+        affiliation: 'Partner Org',
+        customResponses: {
+          'fld-shirt': 'L',
+          'fld-note': 'Front row seat',
+          'fld-extra': 'ignored',
+        },
+      });
+
+      const createdData = prisma.ticket.create.mock.calls[0][0].data;
+      expect(createdData.contactNumber).toBe('+63 917 123 4567');
+      expect(createdData.affiliation).toBe('Partner Org');
+      expect(createdData.rsvpResponses).toEqual({
+        'fld-shirt': {
+          fieldId: 'fld-shirt',
+          label: 'T-Shirt Size',
+          type: 'select',
+          value: 'L',
+        },
+        'fld-note': {
+          fieldId: 'fld-note',
+          label: 'Notes',
+          type: 'short_text',
+          value: 'Front row seat',
+        },
+      });
+
+      prisma.ticket.findUnique.mockResolvedValue({
+        id: 'tkt-c1',
+        ticketCode: 'CHK-C1',
+        qrPayload: 'CHK-C1',
+        eventId: 'evt-custom',
+        userId: mockUser.id,
+        email: mockUser.email,
+        firstName: 'Jane',
+        lastName: 'Doe',
+        studentId: null,
+        contactNumber: '+63 917 123 4567',
+        affiliation: 'Partner Org',
+        rsvpResponses: createdData.rsvpResponses,
+        createdAt: new Date('2026-11-01T00:00:00Z'),
+        event: { title: 'Custom Summit', organizerId: 'org-1' },
+      });
+
+      const profile = await service.findByTicketCode(mockUser, 'CHK-C1');
+      expect(profile.phoneNumber).toBe('+63 917 123 4567');
+      expect(profile.affiliation).toBe('Partner Org');
+      expect(profile.rsvpResponses?.['fld-shirt']?.value).toBe('L');
+    });
+  });
 });

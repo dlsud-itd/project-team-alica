@@ -1,3 +1,5 @@
+import { TicketRsvpResponses } from '../models/rsvp-form.models';
+
 export type RsvpCategory = string;
 export type RsvpStatus = 'Registered' | 'Checked In' | 'Cancelled';
 
@@ -19,4 +21,8 @@ export interface AttendeeRsvp {
   categoryLabel: string;
   tags?: string[];
   description: string;
+  studentId?: string | null;
+  contactNumber?: string | null;
+  affiliation?: string | null;
+  rsvpResponses?: TicketRsvpResponses | null;
 }

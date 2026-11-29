@@ -88,7 +88,60 @@
       </form>
     </section>
 
-    <!-- 2. Event Organizers (With User Directory Autocomplete) -->
+    <!-- 2. RSVP Registration Form -->
+    <section class="settings-card" aria-labelledby="rsvp-form-heading">
+      <header class="card-header">
+        <div>
+          <h2 id="rsvp-form-heading" class="card-title">RSVP Registration Form</h2>
+          <p class="card-subtitle">
+            Choose standard attendee fields and add custom questions for guests and signed-in attendees.
+          </p>
+        </div>
+      </header>
+
+      <div class="card-body">
+        @if (rsvpFormSuccess()) {
+          <div class="alert-success" role="status">
+            <svg class="alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+              <polyline points="22 4 12 14.01 9 11.01"></polyline>
+            </svg>
+            <span>{{ rsvpFormSuccess() }}</span>
+            <button type="button" class="btn-dismiss" (click)="rsvpFormSuccess.set('')" aria-label="Dismiss notice">×</button>
+          </div>
+        }
+
+        @if (rsvpFormError()) {
+          <div class="alert-error" role="alert">
+            <span>{{ rsvpFormError() }}</span>
+          </div>
+        }
+
+        <app-rsvp-form-builder
+          [config]="rsvpConfig()"
+          [hasRegistrations]="(event()?.registrations_count ?? 0) > 0"
+          (configChange)="rsvpConfig.set($event)"
+        />
+
+        <div class="form-actions">
+          <button
+            type="button"
+            class="btn-primary"
+            [disabled]="isSavingRsvpForm()"
+            (click)="saveRsvpForm()"
+          >
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+              <polyline points="17 21 17 13 7 13 7 21"></polyline>
+              <polyline points="7 3 7 8 15 8"></polyline>
+            </svg>
+            <span>{{ isSavingRsvpForm() ? 'Saving Form...' : 'Save RSVP Form' }}</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Event Organizers (With User Directory Autocomplete) -->
     <section class="settings-card" aria-labelledby="organizers-heading">
       <header class="card-header">
         <div>

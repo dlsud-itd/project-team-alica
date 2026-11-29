@@ -20,13 +20,20 @@ import {
 import { CategoryTagSelectorComponent } from '../../../shared/category-tag-selector/category-tag-selector.component';
 import { joinLocationAddress, splitLocationAddress } from '../../../shared/utils/location-address.util';
 import { computeEventDays, normalizeScheduleDay } from '../../../shared/utils/schedule-days.util';
+import { RsvpFormBuilderComponent } from '../../../shared/rsvp-form-builder/rsvp-form-builder.component';
+import {
+  EventRsvpConfig,
+  countActiveCustomRsvpFields,
+  createDefaultRsvpConfig,
+  validateRsvpConfigClient,
+} from '../../../core/models/rsvp-form.models';
 
 export type WizardStep = 1 | 2 | 3 | 4 | 5;
 
 @Component({
   selector: 'app-event-wizard',
   standalone: true,
-  imports: [DatePipe, ReactiveFormsModule, CategoryTagSelectorComponent],
+  imports: [DatePipe, ReactiveFormsModule, CategoryTagSelectorComponent, RsvpFormBuilderComponent],
   templateUrl: './event-wizard.component.html',
   styleUrl: './event-wizard.component.scss',
 })
@@ -149,6 +156,21 @@ export class EventWizardComponent {
   scheduleDayLabel(day?: number): string {
     const d = normalizeScheduleDay(day);
     return this.eventDays().find((opt) => opt.day === d)?.label ?? `Day ${d}`;
+  }
+
+  // --- Step 1: RSVP Form Config ---
+  readonly rsvpSectionOpen = signal(false);
+  readonly rsvpConfig = signal<EventRsvpConfig>(createDefaultRsvpConfig(false));
+  readonly customRsvpQuestionsCount = computed(() =>
+    countActiveCustomRsvpFields(this.rsvpConfig()),
+  );
+
+  onRsvpConfigChange(next: EventRsvpConfig): void {
+    this.rsvpConfig.set(next);
+    this.detailsForm.controls.require_student_id.setValue(
+      next.builtInFields.studentId === 'required',
+      { emitEvent: false },
+    );
   }
 
   // --- Step 1: Banner Image ---
@@ -707,6 +729,12 @@ export class EventWizardComponent {
       this.errorMessage.set('Start date & time must be in the future.');
       return false;
     }
+    const rsvpError = validateRsvpConfigClient(this.rsvpConfig());
+    if (rsvpError) {
+      this.rsvpSectionOpen.set(true);
+      this.errorMessage.set(rsvpError);
+      return false;
+    }
 
     this.errorMessage.set('');
     return true;
@@ -779,6 +807,7 @@ export class EventWizardComponent {
       capacity: Number(raw.capacity),
       allow_walk_ins: raw.allow_walk_ins,
       require_student_id: raw.require_student_id,
+      rsvp_config: this.rsvpConfig(),
       is_private: raw.is_private,
       category: raw.category || 'Conference',
       tags: raw.tags || [],

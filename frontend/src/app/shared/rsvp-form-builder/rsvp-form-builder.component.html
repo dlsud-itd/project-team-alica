@@ -1,0 +1,316 @@
+<div class="rsvp-builder">
+  <!-- Core Attendee Identity Fields -->
+  <fieldset class="builder-fieldset">
+    <legend class="fieldset-legend">Standard Attendee Details</legend>
+    <p class="fieldset-hint">
+      Full name and email are always collected to issue QR passes. Choose whether optional profile fields appear on this event's RSVP form.
+    </p>
+
+    <div class="builtin-grid">
+      <div class="builtin-row">
+        <div class="builtin-info">
+          <span class="builtin-name">Student ID Number</span>
+          <span class="builtin-desc">Useful for campus verification and student-only events</span>
+        </div>
+        <div class="policy-segmented" role="radiogroup" aria-label="Student ID requirement">
+          @for (policy of policies; track policy.value) {
+            <button
+              type="button"
+              role="radio"
+              class="policy-btn"
+              [class.active]="config().builtInFields.studentId === policy.value"
+              [attr.aria-checked]="config().builtInFields.studentId === policy.value"
+              (click)="setBuiltInPolicy('studentId', policy.value)"
+            >
+              {{ policy.label }}
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="builtin-row">
+        <div class="builtin-info">
+          <span class="builtin-name">Contact Number</span>
+          <span class="builtin-desc">Mobile or phone number for urgent day-of updates</span>
+        </div>
+        <div class="policy-segmented" role="radiogroup" aria-label="Contact number requirement">
+          @for (policy of policies; track policy.value) {
+            <button
+              type="button"
+              role="radio"
+              class="policy-btn"
+              [class.active]="config().builtInFields.contactNumber === policy.value"
+              [attr.aria-checked]="config().builtInFields.contactNumber === policy.value"
+              (click)="setBuiltInPolicy('contactNumber', policy.value)"
+            >
+              {{ policy.label }}
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="builtin-row">
+        <div class="builtin-info">
+          <span class="builtin-name">Affiliation / Organization</span>
+          <span class="builtin-desc">School, department, company, or community group</span>
+        </div>
+        <div class="policy-segmented" role="radiogroup" aria-label="Affiliation requirement">
+          @for (policy of policies; track policy.value) {
+            <button
+              type="button"
+              role="radio"
+              class="policy-btn"
+              [class.active]="config().builtInFields.affiliation === policy.value"
+              [attr.aria-checked]="config().builtInFields.affiliation === policy.value"
+              (click)="setBuiltInPolicy('affiliation', policy.value)"
+            >
+              {{ policy.label }}
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+  </fieldset>
+
+  <!-- Custom Event Questions -->
+  <fieldset class="builder-fieldset">
+    <div class="custom-header-row">
+      <div>
+        <legend class="fieldset-legend">Custom RSVP Questions</legend>
+        <p class="fieldset-hint">
+          Add event-specific questions for both guests and signed-in users ({{ activeFields().length }} / {{ maxActiveFields }}).
+        </p>
+      </div>
+      <button
+        type="button"
+        class="btn-add-question"
+        [disabled]="!canAddMore()"
+        (click)="addBlankQuestion()"
+      >
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        <span>Add Question</span>
+      </button>
+    </div>
+
+    <!-- Quick Presets -->
+    <div class="presets-row">
+      <span class="presets-label">Quick add:</span>
+      <div class="presets-actions">
+        @for (preset of presets; track preset.id) {
+          <button
+            type="button"
+            class="btn-preset"
+            [disabled]="!canAddMore()"
+            [title]="preset.description"
+            (click)="applyPreset(preset)"
+          >
+            + {{ preset.name }}
+          </button>
+        }
+      </div>
+    </div>
+
+    @if (hasRegistrations()) {
+      <div class="builder-notice" role="status">
+        Attendees have already registered. Existing question types are locked, and removed questions remain archived in past ticket records.
+      </div>
+    }
+
+    @if (builderNotice()) {
+      <div class="builder-notice builder-notice-warn" role="status">
+        {{ builderNotice() }}
+      </div>
+    }
+
+    @if (activeFields().length === 0) {
+      <div class="empty-questions">
+        No custom questions yet. Use <strong>Add Question</strong> or a preset above if this event needs extra attendee info.
+      </div>
+    } @else {
+      <div class="questions-list">
+        @for (field of activeFields(); track field.id; let idx = $index; let last = $last) {
+          <div class="question-card">
+            <div class="question-top-row">
+              <span class="question-index">Q{{ idx + 1 }}</span>
+
+              <div class="question-main-inputs">
+                <div class="input-col label-col">
+                  <label [for]="'q-label-' + field.id" class="field-label">Question *</label>
+                  <input
+                    [id]="'q-label-' + field.id"
+                    type="text"
+                    class="form-control"
+                    maxlength="120"
+                    placeholder="e.g. T-Shirt Size, Team Name, Dietary Notes"
+                    [value]="field.label"
+                    (input)="updateFieldLabel(field.id, $any($event.target).value)"
+                  />
+                </div>
+
+                <div class="input-col type-col">
+                  <label [for]="'q-type-' + field.id" class="field-label">Answer Type</label>
+                  <select
+                    [id]="'q-type-' + field.id"
+                    class="form-control"
+                    [disabled]="isTypeLocked(field.id)"
+                    [value]="field.type"
+                    (change)="updateFieldType(field.id, $any($event.target).value)"
+                  >
+                    @for (opt of fieldTypeOptions; track opt.value) {
+                      <option [value]="opt.value">{{ opt.label }}</option>
+                    }
+                  </select>
+                </div>
+              </div>
+
+              <div class="question-card-actions">
+                <button
+                  type="button"
+                  class="btn-icon-action"
+                  [disabled]="idx === 0"
+                  (click)="moveField(idx, -1)"
+                  aria-label="Move question up"
+                  title="Move up"
+                >
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <polyline points="18 15 12 9 6 15"></polyline>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="btn-icon-action"
+                  [disabled]="last"
+                  (click)="moveField(idx, 1)"
+                  aria-label="Move question down"
+                  title="Move down"
+                >
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="btn-icon-action btn-danger"
+                  (click)="removeField(field.id)"
+                  aria-label="Remove question"
+                  title="Remove question"
+                >
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Options Editor for select / multi_select -->
+            @if (field.type === 'select' || field.type === 'multi_select') {
+              <div class="options-editor">
+                <div class="options-header">
+                  <span class="field-label">Choices (minimum 2)</span>
+                  <button
+                    type="button"
+                    class="btn-add-option"
+                    [disabled]="(field.options?.length ?? 0) >= 30"
+                    (click)="addOption(field.id)"
+                  >
+                    + Add Option
+                  </button>
+                </div>
+                <div class="options-list">
+                  @for (opt of (field.options ?? []); track $index; let optIdx = $index) {
+                    <div class="option-row">
+                      <input
+                        type="text"
+                        class="form-control form-control-sm"
+                        maxlength="100"
+                        [attr.aria-label]="'Choice ' + (optIdx + 1) + ' for ' + (field.label || 'question')"
+                        [value]="opt"
+                        (input)="updateOption(field.id, optIdx, $any($event.target).value)"
+                      />
+                      <button
+                        type="button"
+                        class="btn-remove-opt"
+                        [disabled]="(field.options?.length ?? 0) <= 2"
+                        (click)="removeOption(field.id, optIdx)"
+                        aria-label="Remove choice"
+                        title="Remove choice"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+
+            <!-- Footer Row: Required toggle & Progressive Disclosure for Placeholder / Hint -->
+            <div class="question-footer-row">
+              <div class="checkbox-inline-wrap">
+                <input
+                  [id]="'q-req-' + field.id"
+                  type="checkbox"
+                  class="custom-checkbox"
+                  [checked]="field.required"
+                  (change)="updateFieldRequired(field.id, $any($event.target).checked)"
+                />
+                <label [for]="'q-req-' + field.id" class="checkbox-inline-label">
+                  Required question
+                </label>
+              </div>
+
+              <button
+                type="button"
+                class="btn-toggle-advanced"
+                [attr.aria-expanded]="isAdvancedOpen(field.id)"
+                (click)="toggleAdvanced(field.id)"
+              >
+                {{ isAdvancedOpen(field.id) ? 'Hide hint & placeholder' : 'Add hint or placeholder' }}
+              </button>
+            </div>
+
+            @if (isAdvancedOpen(field.id)) {
+              <div class="advanced-row">
+                @if (field.type === 'short_text' || field.type === 'long_text' || field.type === 'number') {
+                  <div class="input-col">
+                    <label [for]="'q-ph-' + field.id" class="field-label">Placeholder</label>
+                    <input
+                      [id]="'q-ph-' + field.id"
+                      type="text"
+                      class="form-control form-control-sm"
+                      maxlength="120"
+                      placeholder="Example value shown inside the field"
+                      [value]="field.placeholder ?? ''"
+                      (input)="updateFieldPlaceholder(field.id, $any($event.target).value)"
+                    />
+                  </div>
+                }
+                <div class="input-col">
+                  <label [for]="'q-help-' + field.id" class="field-label">Helper Text</label>
+                  <input
+                    [id]="'q-help-' + field.id"
+                    type="text"
+                    class="form-control form-control-sm"
+                    maxlength="240"
+                    placeholder="Short instruction shown above the input"
+                    [value]="field.helpText ?? ''"
+                    (input)="updateFieldHelpText(field.id, $any($event.target).value)"
+                  />
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    @if (archivedFields().length > 0) {
+      <p class="archived-note">
+        {{ archivedFields().length }} retired question(s) are preserved for past attendee records and CSV exports.
+      </p>
+    }
+  </fieldset>
+</div>

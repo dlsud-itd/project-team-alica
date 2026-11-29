@@ -2,9 +2,8 @@ import { Component, DestroyRef, OnInit, computed, effect, inject, input, signal,
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../core/auth/auth.service';
-import { SavedProfile } from '../../../core/auth/auth.models';
+import { EventRsvpConfig } from '../../../core/models/rsvp-form.models';
 import { AttendeeProgressService } from '../../../core/attendee/attendee-progress.service';
 import {
   ProgressSummary,
@@ -19,6 +18,7 @@ import { CertificateService } from '../../../core/certificates/certificate.servi
 import { splitLocationAddress } from '../../../shared/utils/location-address.util';
 import { computeEventDays, normalizeScheduleDay } from '../../../shared/utils/schedule-days.util';
 import { EventBoothsSectionComponent } from '../../../shared/event-booths-section/event-booths-section.component';
+import { RsvpModalComponent } from '../../../shared/rsvp-modal/rsvp-modal.component';
 import { environment } from '../../../../environments/environment';
 import { CelebrationDialogComponent } from '../../../shared/celebration-dialog/celebration-dialog.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -85,6 +85,7 @@ export interface EventDetail {
   bannerImageUrl: string;
   requireStudentId?: boolean;
   checkpoints?: EventDetailCheckpoint[];
+  rsvpConfig?: EventRsvpConfig | null;
 }
 
 @Component({
@@ -92,12 +93,12 @@ export interface EventDetail {
   standalone: true,
   imports: [
     CommonModule,
-    ReactiveFormsModule,
     RouterLink,
     StampCardComponent,
     EventCertificateCardComponent,
     CelebrationDialogComponent,
     EventBoothsSectionComponent,
+    RsvpModalComponent,
   ],
   templateUrl: './event-details.component.html',
   styleUrl: './event-details.component.scss',
@@ -125,7 +126,6 @@ export class EventDetailsComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly http = inject(HttpClient);
-  private readonly fb = inject(FormBuilder);
   readonly auth = inject(AuthService);
   private readonly progressService = inject(AttendeeProgressService);
   private readonly certificateService = inject(CertificateService);
@@ -208,20 +208,10 @@ export class EventDetailsComponent implements OnInit {
 
   // RSVP Modal State
   readonly isRsvpOpen = signal(false);
-  readonly isSubmitting = signal(false);
-  readonly rsvpError = signal('');
-  readonly rsvpSuccess = signal<{ ticketCode: string; attendeeName: string } | null>(null);
-  readonly copyFeedback = signal(false);
-  readonly savedProfiles = signal<SavedProfile[]>([]);
-  readonly selectedProfileId = signal<string>('');
-
-  readonly rsvpForm = this.fb.nonNullable.group({
-    fullName: ['', [Validators.required, Validators.minLength(2)]],
-    email: ['', [Validators.required, Validators.email]],
-    studentId: ['', [Validators.required]],
-    saveProfile: [false],
-    profileName: [''],
-  });
+  readonly lastRegisteredTicketCode = signal<string | null>(null);
+  readonly activeRsvpEvent = computed(() =>
+    this.isRsvpOpen() && !this.preview() ? this.event() : null,
+  );
 
   readonly isRegistered = computed(() => {
     const ev = this.event();
@@ -437,163 +427,38 @@ export class EventDetailsComponent implements OnInit {
   openRsvpModal(): void {
     const ev = this.event();
     if (!ev || this.preview()) return;
-
-    // Student ID is only mandatory when the organizer requires it for this event.
-    const studentIdControl = this.rsvpForm.controls.studentId;
-    studentIdControl.setValidators(ev.requireStudentId ? [Validators.required] : []);
-    studentIdControl.updateValueAndValidity();
-
     this.isRsvpOpen.set(true);
-    this.rsvpSuccess.set(null);
-    this.rsvpError.set('');
-    this.copyFeedback.set(false);
-    this.selectedProfileId.set('');
-
-    const user = this.auth.user();
-    if (user) {
-      this.rsvpForm.patchValue({
-        fullName: user.fullName,
-        email: user.email,
-        studentId: user.studentId || '',
-        saveProfile: false,
-        profileName: '',
-      });
-      this.auth.getProfiles().subscribe({
-        next: (profiles) => {
-          this.savedProfiles.set(profiles);
-        },
-        error: () => {
-          this.savedProfiles.set([]);
-        },
-      });
-    } else {
-      this.savedProfiles.set([]);
-      this.rsvpForm.reset({
-        fullName: '',
-        email: '',
-        studentId: '',
-        saveProfile: false,
-        profileName: '',
-      });
-    }
   }
 
   closeRsvpModal(): void {
     this.isRsvpOpen.set(false);
   }
 
-  onSelectProfile(event: Event): void {
-    const target = event.target as HTMLSelectElement;
-    const profileId = target.value;
-    this.selectedProfileId.set(profileId);
-    if (!profileId) {
-      const user = this.auth.user();
-      if (user) {
-        this.rsvpForm.patchValue({
-          fullName: user.fullName,
-          studentId: user.studentId || '',
-        });
-      }
-      return;
-    }
-
-    const found = this.savedProfiles().find((p) => p.id === profileId);
-    if (found) {
-      this.rsvpForm.patchValue({
-        fullName: found.fullName,
-        studentId: found.studentId || '',
-      });
-    }
-  }
-
-  submitRsvp(): void {
-    if (this.rsvpForm.invalid) {
-      this.rsvpForm.markAllAsTouched();
-      return;
-    }
-
+  onRsvpRegistered(result: {
+    eventId: string;
+    ticketCode: string;
+    attendeeName: string;
+    userId?: string;
+  }): void {
+    this.lastRegisteredTicketCode.set(result.ticketCode);
     const currentEvent = this.event();
     if (!currentEvent) return;
 
-    this.isSubmitting.set(true);
-    this.rsvpError.set('');
+    this.event.update((prev) => {
+      if (!prev) return prev;
+      const registered = prev.registeredUserIds ? [...prev.registeredUserIds] : [];
+      if (result.userId && !registered.includes(result.userId)) {
+        registered.push(result.userId);
+      }
+      return {
+        ...prev,
+        registeredUserIds: registered,
+        spotsTaken: prev.spotsTaken + 1,
+      };
+    });
 
-    const formVal = this.rsvpForm.getRawValue();
-    const currentUser = this.auth.user();
-
-    const payload = {
-      eventId: currentEvent.id,
-      fullName: formVal.fullName,
-      email: formVal.email,
-      studentId: formVal.studentId,
-      userId: currentUser?.id,
-    };
-
-    if (currentUser && formVal.saveProfile && formVal.profileName?.trim()) {
-      this.auth
-        .saveProfile({
-          profileName: formVal.profileName.trim(),
-          fullName: formVal.fullName.trim(),
-          studentId: formVal.studentId.trim(),
-        })
-        .subscribe({
-          next: (saved) => {
-            this.savedProfiles.update((list) => [...list, saved]);
-          },
-          error: () => {},
-        });
-    }
-
-    this.http
-      .post<{
-        success: boolean;
-        data: {
-          ticketCode: string;
-          qrPayload: string;
-          attendeeName: string;
-          eventId: string;
-        };
-      }>(`${environment.apiUrl}/registrations`, payload)
-      .subscribe({
-        next: (res) => {
-          this.isSubmitting.set(false);
-          this.rsvpSuccess.set({
-            ticketCode: res.data.ticketCode,
-            attendeeName: res.data.attendeeName,
-          });
-
-          // Optimistically mark as registered in current event state
-          if (currentUser?.id) {
-            this.event.update((prev) => {
-              if (!prev) return prev;
-              const registered = prev.registeredUserIds ? [...prev.registeredUserIds] : [];
-              if (!registered.includes(currentUser.id)) {
-                registered.push(currentUser.id);
-              }
-              return {
-                ...prev,
-                registeredUserIds: registered,
-                spotsTaken: prev.spotsTaken + 1,
-              };
-            });
-          }
-          this.loadUserProgress(currentEvent.id);
-        },
-        error: (err: HttpErrorResponse) => {
-          this.isSubmitting.set(false);
-          this.rsvpError.set(
-            err.error?.message ?? 'Could not complete your RSVP. Please try again.',
-          );
-        },
-      });
-  }
-
-  copyTicketCode(code: string): void {
-    if (navigator?.clipboard) {
-      navigator.clipboard.writeText(code).then(() => {
-        this.copyFeedback.set(true);
-        setTimeout(() => this.copyFeedback.set(false), 2000);
-      });
+    if (result.userId) {
+      this.loadUserProgress(currentEvent.id);
     }
   }
 

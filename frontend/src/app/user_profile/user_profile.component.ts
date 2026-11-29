@@ -21,6 +21,7 @@ import { FaceIdService } from '../core/face-id/face-id.service';
 import { FaceIdStatus } from '../core/face-id/face-id.model';
 import { CertificateService } from '../core/certificates/certificate.service';
 import { IssuedCertificateSummary } from '../core/certificates/certificate.models';
+import { formatRsvpAnswerValue } from '../core/models/rsvp-form.models';
 import {
   UserProfile,
   UserRole,
@@ -388,6 +389,15 @@ export class UserProfileComponent implements OnInit, OnDestroy {
 
   shouldShowRoleBadge(): boolean {
     return !!this.userProfile && this.userProfile.role !== UserRole.ATTENDEE;
+  }
+
+  getRsvpResponseEntries(): { label: string; value: string }[] {
+    const responses = this.userProfile?.rsvpResponses;
+    if (!responses) return [];
+    return Object.values(responses).map((entry) => ({
+      label: entry.label,
+      value: formatRsvpAnswerValue(entry),
+    }));
   }
 
   copyTicketCode(): void {

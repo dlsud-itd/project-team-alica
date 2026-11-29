@@ -221,4 +221,56 @@ describe('OrganizerRegistrants', () => {
       expect(rows[0].isValid).toBe(true);
     });
   });
+
+  it('builds CSV with custom responses, archived fields, and formula-injection escaping', () => {
+    (organizerEvents as unknown as { eventState: { set: (v: unknown[]) => void } }).eventState.set([
+      {
+        id: 'evt-1',
+        organizer_id: 'usr-org',
+        name: 'Hackathon',
+        starts_at: '2026-11-20T09:00:00.000Z',
+        ends_at: '2026-11-21T18:00:00.000Z',
+        venue: 'Hall',
+        registrations_count: 1,
+        capacity: 100,
+        status: 'Upcoming',
+        description: '',
+        allow_walk_ins: false,
+        approval_status: 'Approved',
+        review_notes: null,
+        reviewed_at: null,
+        submitted_at: '2026-10-01T00:00:00.000Z',
+        rsvp_config: {
+          builtInFields: {
+            studentId: 'hidden',
+            contactNumber: 'required',
+            affiliation: 'optional',
+          },
+          customFields: [
+            { id: 'fld-team', label: 'Team Name', type: 'short_text', required: true },
+            { id: 'fld-old', label: 'Legacy Track', type: 'short_text', required: false, archived: true },
+          ],
+        },
+      },
+    ]);
+
+    (organizerEvents as unknown as { registrantState: { set: (v: unknown[]) => void } }).registrantState.set([
+      {
+        ...MOCK_REGISTRANT,
+        contact_number: '+63 917 123 4567',
+        affiliation: 'CSCS',
+        rsvp_responses: {
+          'fld-team': { fieldId: 'fld-team', label: 'Team Name', type: 'short_text', value: '=CMD("calc")' },
+          'fld-old': { fieldId: 'fld-old', label: 'Legacy Track', type: 'short_text', value: 'AI' },
+        },
+      },
+    ]);
+
+    const csv = component.buildRegistrantsCsv();
+    const lines = csv.split('\r\n');
+    expect(lines[0]).toContain('"contact_number","affiliation","Team Name","Legacy Track"');
+    expect(lines[1]).toContain('"\'+63 917 123 4567"');
+    expect(lines[1]).toContain('"\'=CMD(""calc"")"');
+    expect(lines[1]).toContain('"AI"');
+  });
 });

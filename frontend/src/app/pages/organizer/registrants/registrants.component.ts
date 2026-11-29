@@ -6,6 +6,7 @@ import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { EMPTY, catchError, filter, finalize, map, switchMap, tap } from 'rxjs';
 import { StampCardComponent } from '../../../shared/stamp-card/stamp-card.component';
+import { formatRsvpAnswerValue } from '../../../core/models/rsvp-form.models';
 import {
   EventRegistrant,
   EventRegistrantProgress,
@@ -383,18 +384,104 @@ export class OrganizerRegistrants {
     });
   }
 
-  exportRegistrants(): void {
-    const columns: (keyof EventRegistrant)[] = [
+  rsvpResponseEntries(registrant: EventRegistrant): { label: string; value: string }[] {
+    const responses = registrant.rsvp_responses;
+    if (!responses) return [];
+
+    const orderedFields = this.event()?.rsvp_config?.customFields ?? [];
+    const seen = new Set<string>();
+    const entries: { label: string; value: string }[] = [];
+
+    for (const field of orderedFields) {
+      const entry = responses[field.id];
+      if (!entry) continue;
+      seen.add(field.id);
+      entries.push({
+        label: entry.label || field.label,
+        value: formatRsvpAnswerValue(entry),
+      });
+    }
+
+    for (const [fieldId, entry] of Object.entries(responses)) {
+      if (seen.has(fieldId)) continue;
+      entries.push({
+        label: entry.label || fieldId,
+        value: formatRsvpAnswerValue(entry),
+      });
+    }
+
+    return entries;
+  }
+
+  buildRegistrantsCsv(): string {
+    const attendees = this.allEventAttendees();
+    const config = this.event()?.rsvp_config;
+
+    const includeStudentId =
+      (config?.builtInFields.studentId ?? 'optional') !== 'hidden' ||
+      attendees.some((a) => Boolean(a.student_id));
+    const includeContact =
+      (config?.builtInFields.contactNumber ?? 'hidden') !== 'hidden' ||
+      attendees.some((a) => Boolean(a.contact_number));
+    const includeAffiliation =
+      (config?.builtInFields.affiliation ?? 'hidden') !== 'hidden' ||
+      attendees.some((a) => Boolean(a.affiliation));
+
+    const customFieldColumns: { id: string; label: string }[] = [];
+    const seenFieldIds = new Set<string>();
+
+    for (const field of config?.customFields ?? []) {
+      if (seenFieldIds.has(field.id)) continue;
+      const hasResponses = attendees.some((a) => Boolean(a.rsvp_responses?.[field.id]));
+      if (!field.archived || hasResponses) {
+        seenFieldIds.add(field.id);
+        customFieldColumns.push({ id: field.id, label: field.label });
+      }
+    }
+
+    for (const attendee of attendees) {
+      for (const [fieldId, entry] of Object.entries(attendee.rsvp_responses ?? {})) {
+        if (seenFieldIds.has(fieldId)) continue;
+        seenFieldIds.add(fieldId);
+        customFieldColumns.push({ id: fieldId, label: entry.label || fieldId });
+      }
+    }
+
+    const headers: string[] = [
       'full_name',
       'email',
       'ticket_id',
       'registered_at',
       'status',
+      ...(includeStudentId ? ['student_id'] : []),
+      ...(includeContact ? ['contact_number'] : []),
+      ...(includeAffiliation ? ['affiliation'] : []),
+      ...customFieldColumns.map((col) => col.label),
     ];
-    const rows = this.allEventAttendees().map((attendee) =>
-      columns.map((column) => this.escapeCsv(String(attendee[column]))).join(','),
-    );
-    const csv = [columns.join(','), ...rows].join('\r\n');
+
+    const rows = attendees.map((attendee) => {
+      const cells: string[] = [
+        attendee.full_name,
+        attendee.email,
+        attendee.ticket_id,
+        attendee.registered_at,
+        attendee.status,
+        ...(includeStudentId ? [attendee.student_id ?? ''] : []),
+        ...(includeContact ? [attendee.contact_number ?? ''] : []),
+        ...(includeAffiliation ? [attendee.affiliation ?? ''] : []),
+        ...customFieldColumns.map((col) => {
+          const entry = attendee.rsvp_responses?.[col.id];
+          return entry ? formatRsvpAnswerValue(entry) : '';
+        }),
+      ];
+      return cells.map((cell) => this.escapeCsv(cell)).join(',');
+    });
+
+    return [headers.map((h) => this.escapeCsv(h)).join(','), ...rows].join('\r\n');
+  }
+
+  exportRegistrants(): void {
+    const csv = this.buildRegistrantsCsv();
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const anchor = document.createElement('a');
     anchor.href = url;
@@ -743,6 +830,7 @@ export class OrganizerRegistrants {
   }
 
   private escapeCsv(value: string): string {
-    return `"${value.replaceAll('"', '""')}"`;
+    const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+    return `"${safe.replaceAll('"', '""')}"`;
   }
 }

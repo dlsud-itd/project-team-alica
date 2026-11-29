@@ -119,6 +119,7 @@ model Event {
   bannerImageUrl String?
   schedule       Json?
   speakers       Json?
+  rsvpConfig     Json?
   startDate      DateTime
   endDate        DateTime
   capacity     Int?
@@ -202,6 +203,7 @@ model Ticket {
   studentId      String?
   contactNumber  String?
   affiliation    String?
+  rsvpResponses  Json?
   ticketType     TicketType   @default(STUDENT)
   ticketCode     String       @unique
   qrPayload      String

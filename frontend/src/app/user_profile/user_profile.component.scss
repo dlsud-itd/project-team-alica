@@ -1088,3 +1088,16 @@
   flex-wrap: wrap;
   justify-content: center;
 }
+
+.ticket-responses-section {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border-light, #e2e5e9);
+}
+
+.responses-heading {
+  margin: 0 0 0.75rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--color-charcoal-dark, #1a1a1a);
+}

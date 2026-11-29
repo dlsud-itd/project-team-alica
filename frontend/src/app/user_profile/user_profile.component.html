@@ -256,6 +256,24 @@
                 </span>
               </div>
 
+              @if (userProfile.affiliation) {
+                <div class="info-item">
+                  <span class="info-label">Affiliation</span>
+                  <span class="info-value" id="info_affiliation">
+                    {{ userProfile.affiliation }}
+                  </span>
+                </div>
+              }
+
+              @if (userProfile.identificationNumber) {
+                <div class="info-item">
+                  <span class="info-label">Student ID</span>
+                  <span class="info-value" id="info_student_id">
+                    {{ userProfile.identificationNumber }}
+                  </span>
+                </div>
+              }
+
               @if (shouldShowRoleBadge()) {
                 <div class="info-item">
                   <span class="info-label">Account Role</span>
@@ -265,6 +283,20 @@
                 </div>
               }
             </div>
+
+            @if (isTicketView && getRsvpResponseEntries().length > 0) {
+              <div class="ticket-responses-section" id="ticket_rsvp_responses">
+                <h3 class="responses-heading">Submitted RSVP Responses</h3>
+                <div class="info-list">
+                  @for (resp of getRsvpResponseEntries(); track resp.label) {
+                    <div class="info-item">
+                      <span class="info-label">{{ resp.label }}</span>
+                      <span class="info-value">{{ resp.value }}</span>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
           }
 
           <div class="security-notice" id="security_notice_box">

@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import { randomInt } from 'node:crypto';
@@ -35,6 +36,7 @@ import {
   FACE_MATCH_THRESHOLD,
 } from '../checkpoints/checkpoints.service.js';
 import { GuestInvitationMailer } from './guest-invitation-mailer.service.js';
+import { CertificatesService } from '../certificates/certificates.service.js';
 import { generateTicketCode } from '../../common/ticket-code.js';
 import {
   normalizeCategoryName,
@@ -441,6 +443,7 @@ export class EventsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly invitationMailer: GuestInvitationMailer,
+    @Optional() private readonly certificatesService?: CertificatesService,
   ) {}
 
   async previewGuestFile(
@@ -2820,6 +2823,14 @@ export class EventsService {
           this.prisma,
           outcome.attendee.ticketCode,
         );
+        if (
+          progress?.certification?.hasRequiredBooths &&
+          progress.certification.eligible
+        ) {
+          await this.certificatesService?.tryAutoIssueForTicketCode(
+            outcome.attendee.ticketCode,
+          );
+        }
       } catch (err) {
         this.logger.debug(`Progress summary unavailable: ${String(err)}`);
       }

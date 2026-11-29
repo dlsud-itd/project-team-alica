@@ -81,7 +81,7 @@ export class EventShellComponent {
   });
 
   // Active subtab detection
-  readonly currentSubTab = signal<'overview' | 'scanner' | 'guests' | 'settings'>('overview');
+  readonly currentSubTab = signal<'overview' | 'scanner' | 'guests' | 'settings' | 'certificate'>('overview');
 
   // Edit / Delete Dialog State
   readonly editing = signal(false);
@@ -121,6 +121,8 @@ export class EventShellComponent {
       this.currentSubTab.set('scanner');
     } else if (url.includes('/guests') || url.includes('/registrants')) {
       this.currentSubTab.set('guests');
+    } else if (url.includes('/certificate')) {
+      this.currentSubTab.set('certificate');
     } else if (url.includes('/settings')) {
       this.currentSubTab.set('settings');
     } else {

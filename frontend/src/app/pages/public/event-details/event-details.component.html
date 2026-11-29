@@ -153,6 +153,13 @@
                     [compact]="false"
                   />
                 }
+                <app-event-certificate-card
+                  [status]="certificateStatus()"
+                  [loading]="certificateLoading()"
+                  [error]="certificateError()"
+                  [fallbackCertification]="progress.certification ?? null"
+                  (retry)="retryCertificate()"
+                />
               } @else {
                 <div class="passport-empty-state">
                   <p>No booths or activity stations have been added to this event yet.</p>

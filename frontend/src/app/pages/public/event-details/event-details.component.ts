@@ -13,6 +13,9 @@ import {
   TicketStamp,
 } from '../../../core/attendee/attendee-progress.models';
 import { StampCardComponent } from '../../../shared/stamp-card/stamp-card.component';
+import { EventCertificateCardComponent } from '../../../shared/event-certificate-card/event-certificate-card.component';
+import { AttendeeCertificateStatus } from '../../../core/certificates/certificate.models';
+import { CertificateService } from '../../../core/certificates/certificate.service';
 import { environment } from '../../../../environments/environment';
 
 export interface EventScheduleItem {
@@ -77,7 +80,13 @@ export interface EventDetail {
 @Component({
   selector: 'app-event-details',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, StampCardComponent],
+  imports: [
+    CommonModule,
+    ReactiveFormsModule,
+    RouterLink,
+    StampCardComponent,
+    EventCertificateCardComponent,
+  ],
   templateUrl: './event-details.component.html',
   styleUrl: './event-details.component.scss',
   host: { '[class.is-preview]': 'preview()' },
@@ -89,6 +98,7 @@ export class EventDetailsComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   readonly auth = inject(AuthService);
   private readonly progressService = inject(AttendeeProgressService);
+  private readonly certificateService = inject(CertificateService);
 
   /**
    * Preview mode (organizer Overview tab): render the page for this event id
@@ -115,6 +125,11 @@ export class EventDetailsComponent implements OnInit {
   readonly userProgress = signal<TicketProgress | null>(null);
   readonly progressLoading = signal(false);
   readonly progressError = signal('');
+
+  // Per-user certificate status for this event
+  readonly certificateStatus = signal<AttendeeCertificateStatus | null>(null);
+  readonly certificateLoading = signal(false);
+  readonly certificateError = signal('');
 
   /**
    * Configured stamp-eligible booths/sessions retrieved from event details,
@@ -239,6 +254,9 @@ export class EventDetailsComponent implements OnInit {
       this.userProgress.set(null);
       this.progressLoading.set(false);
       this.progressError.set('');
+      this.certificateStatus.set(null);
+      this.certificateLoading.set(false);
+      this.certificateError.set('');
       return;
     }
 
@@ -248,11 +266,49 @@ export class EventDetailsComponent implements OnInit {
       next: (progress) => {
         this.userProgress.set(progress);
         this.progressLoading.set(false);
+        if (progress) {
+          this.loadCertificateStatus(idOrSlug);
+        } else {
+          this.certificateStatus.set(null);
+        }
       },
       error: () => {
         this.userProgress.set(null);
         this.progressLoading.set(false);
         this.progressError.set('Unable to load booth progress right now. Please try again.');
+      },
+    });
+  }
+
+  loadCertificateStatus(idOrSlug: string): void {
+    if (!this.auth.isAuthenticated() || this.preview()) return;
+    this.certificateLoading.set(true);
+    this.certificateError.set('');
+    this.certificateService.getMyCertificateForEvent(idOrSlug).subscribe({
+      next: (status) => {
+        this.certificateStatus.set(status);
+        this.certificateLoading.set(false);
+      },
+      error: () => {
+        this.certificateLoading.set(false);
+        this.certificateError.set('Unable to load certificate status right now.');
+      },
+    });
+  }
+
+  retryCertificate(): void {
+    const idOrSlug = this.event()?.id || this.event()?.slug;
+    if (!idOrSlug) return;
+    this.certificateLoading.set(true);
+    this.certificateError.set('');
+    this.certificateService.retryMyCertificateForEvent(idOrSlug).subscribe({
+      next: (status) => {
+        this.certificateStatus.set(status);
+        this.certificateLoading.set(false);
+      },
+      error: () => {
+        this.certificateLoading.set(false);
+        this.certificateError.set('Certificate generation could not be completed. Please try again.');
       },
     });
   }

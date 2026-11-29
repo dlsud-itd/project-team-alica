@@ -28,6 +28,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'certificates/verify/:certificateCode',
+        loadComponent: () =>
+          import('./pages/public/certificate-verify/certificate-verify.component').then(
+            (m) => m.CertificateVerifyComponent,
+          ),
+      },
+      {
         path: 'hub',
         canActivate: [authGuard],
         loadComponent: () => import('./pages/hub/hub.component').then((m) => m.HubComponent),
@@ -129,6 +136,13 @@ export const routes: Routes = [
               ),
           },
           {
+            path: 'certificate',
+            loadComponent: () =>
+              import('./pages/organizer/event-certificate/event-certificate.component').then(
+                (m) => m.EventCertificateComponent,
+              ),
+          },
+          {
             path: 'scanner',
             loadComponent: () =>
               import('./pages/organizer/event-scanner/event-scanner.component').then(
@@ -213,6 +227,13 @@ export const routes: Routes = [
                 loadComponent: () =>
                   import('./pages/organizer/event-stations/event-stations.component').then(
                     (m) => m.EventStationsComponent,
+                  ),
+              },
+              {
+                path: 'certificate',
+                loadComponent: () =>
+                  import('./pages/organizer/event-certificate/event-certificate.component').then(
+                    (m) => m.EventCertificateComponent,
                   ),
               },
               {

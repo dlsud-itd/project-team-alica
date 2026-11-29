@@ -5,6 +5,7 @@ import { provideRouter, ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
 import { EventDetailsComponent, EventDetail } from './event-details.component';
 import { AuthService } from '../../../core/auth/auth.service';
+import { CertificateService } from '../../../core/certificates/certificate.service';
 import { environment } from '../../../../environments/environment';
 
 const mockEvent: EventDetail = {
@@ -69,6 +70,7 @@ describe('EventDetailsComponent', () => {
   let fixture: ComponentFixture<EventDetailsComponent>;
   let httpTesting: HttpTestingController;
   let authServiceSpy: any;
+  let certificateServiceSpy: any;
 
   beforeEach(async () => {
     authServiceSpy = {
@@ -76,6 +78,51 @@ describe('EventDetailsComponent', () => {
       isAuthenticated: () => false,
       getProfiles: () => of([]),
       saveProfile: () => of({ id: 'p1', profileName: 'Test', fullName: 'Test', studentId: '123' }),
+    };
+    certificateServiceSpy = {
+      getMyCertificateForEvent: () =>
+        of({
+          state: 'IN_PROGRESS',
+          eventId: 'evt-devcon-manila-2026',
+          eventName: 'DevCon Manila 2026',
+          templateActive: true,
+          certification: {
+            requiredVisitedCount: 1,
+            requiredTotalCount: 2,
+            requiredPercent: 50,
+            hasRequiredBooths: true,
+            eligible: false,
+          },
+          certificate: null,
+          message: 'Complete all required certification booths.',
+        }),
+      retryMyCertificateForEvent: () =>
+        of({
+          state: 'READY',
+          eventId: 'evt-devcon-manila-2026',
+          eventName: 'DevCon Manila 2026',
+          templateActive: true,
+          certification: {
+            requiredVisitedCount: 2,
+            requiredTotalCount: 2,
+            requiredPercent: 100,
+            hasRequiredBooths: true,
+            eligible: true,
+          },
+          certificate: {
+            id: 'cert-1',
+            certificateCode: 'CERT-2026-ABC123',
+            eventId: 'evt-devcon-manila-2026',
+            eventName: 'DevCon Manila 2026',
+            eventDateText: 'Sep 24, 2026',
+            attendeeName: 'Alex Martin',
+            issuedAt: '2026-09-24T12:00:00Z',
+            signatoryName: null,
+            signatoryPosition: null,
+            verificationUrl: 'http://localhost:4200/certificates/verify/CERT-2026-ABC123',
+          },
+          message: 'Your certificate is ready.',
+        }),
     };
 
     await TestBed.configureTestingModule({
@@ -96,6 +143,7 @@ describe('EventDetailsComponent', () => {
           },
         },
         { provide: AuthService, useValue: authServiceSpy },
+        { provide: CertificateService, useValue: certificateServiceSpy },
       ],
     }).compileComponents();
 

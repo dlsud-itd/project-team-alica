@@ -5,9 +5,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { UserSummaryDto } from '../auth/auth.service.js';
+import { CertificatesService } from '../certificates/certificates.service.js';
 import {
   evaluateCheckpointScan,
   resolveCheckpointCooldownSeconds,
@@ -143,7 +145,10 @@ export const FACE_MATCH_THRESHOLD = 0.45;
 export class CheckpointsService {
   private readonly logger = new Logger(CheckpointsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly certificatesService?: CertificatesService,
+  ) {}
 
   private toStaffDto(c: CheckpointWithEvent): StaffCheckpointDto {
     return {
@@ -821,6 +826,17 @@ export class CheckpointsService {
     const progress = await this.safeProgressSummary(outcomeDto);
     if (progress) {
       outcomeDto.progress = progress;
+      if (
+        outcomeDto.attendee &&
+        progress.certification?.hasRequiredBooths &&
+        progress.certification.eligible &&
+        (outcomeDto.scanResult === 'SUCCESS' ||
+          outcomeDto.scanResult === 'DUPLICATE')
+      ) {
+        await this.certificatesService?.tryAutoIssueForTicketCode(
+          outcomeDto.attendee.ticketCode,
+        );
+      }
     }
 
     if (evaluated.httpStatus === 404) {

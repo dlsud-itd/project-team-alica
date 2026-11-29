@@ -54,6 +54,11 @@ enum ScanResult {
   INVALID_TICKET
 }
 
+enum CertificateTemplateStatus {
+  DRAFT
+  ACTIVE
+}
+
 model User {
   id                 String    @id @default(uuid())
   email              String    @unique
@@ -80,6 +85,7 @@ model User {
   scannedLogs               AttendanceLog[]   @relation("ScannedByStaff")
   reviewedEvents            Event[]           @relation("ReviewedEvents")
   savedProfiles             SavedProfile[]
+  issuedCertificates        IssuedCertificate[]
 
   @@map("users")
 }
@@ -134,10 +140,12 @@ model Event {
   organizerId String
   organizer   User   @relation("OrganizedEvents", fields: [organizerId], references: [id], onDelete: Restrict)
 
-  organizers  EventOrganizer[]
-  checkpoints Checkpoint[]
-  tickets     Ticket[]
-  staff       EventStaff[]
+  organizers          EventOrganizer[]
+  checkpoints         Checkpoint[]
+  tickets             Ticket[]
+  staff               EventStaff[]
+  certificateTemplate CertificateTemplate?
+  issuedCertificates  IssuedCertificate[]
 
   @@map("events")
 }
@@ -202,9 +210,10 @@ model Ticket {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
-  event          Event           @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  user           User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
-  attendanceLogs AttendanceLog[]
+  event             Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user              User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  attendanceLogs    AttendanceLog[]
+  issuedCertificate IssuedCertificate?
 
   @@unique([eventId, email])
   @@map("tickets")
@@ -255,4 +264,61 @@ model Checkpoint {
 
   @@index([parentId])
   @@map("checkpoints")
+}
+
+model CertificateTemplate {
+  id                   String                    @id @default(uuid())
+  eventId              String                    @unique
+  status               CertificateTemplateStatus @default(DRAFT)
+  backgroundFileName   String?
+  backgroundMimeType   String?
+  backgroundBytes      Bytes?
+  backgroundPreviewUrl String?
+  backgroundWidth      Float?
+  backgroundHeight     Float?
+  signatureFileName    String?
+  signatureMimeType    String?
+  signatureBytes       Bytes?
+  signatureWidth       Float?
+  signatureHeight      Float?
+  signatoryName        String?
+  signatoryPosition    String?
+  config               Json                      @default("{}")
+  activatedAt          DateTime?
+  createdAt            DateTime                  @default(now())
+  updatedAt            DateTime                  @updatedAt
+
+  event        Event               @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  certificates IssuedCertificate[]
+
+  @@map("certificate_templates")
+}
+
+model IssuedCertificate {
+  id                String   @id @default(uuid())
+  certificateCode   String   @unique
+  eventId           String
+  ticketId          String   @unique
+  userId            String?
+  templateId        String?
+  attendeeName      String
+  attendeeEmail     String
+  eventName         String
+  eventDateText     String
+  issuedAt          DateTime @default(now())
+  signatoryName     String?
+  signatoryPosition String?
+  templateSnapshot  Json?
+  pdfBytes          Bytes
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  event    Event                @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  ticket   Ticket               @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  user     User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  template CertificateTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+
+  @@index([eventId, userId])
+  @@index([certificateCode])
+  @@map("issued_certificates")
 }

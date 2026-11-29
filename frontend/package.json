@@ -23,6 +23,7 @@
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "checkpoint": "file:..",
+    "pdfjs-dist": "^6.5.438",
     "qrcode": "^1.5.4",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"

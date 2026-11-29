@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import {
   CertificationSummary,
@@ -6,15 +6,21 @@ import {
   TicketStamp,
 } from '../../core/attendee/attendee-progress.models';
 
+export interface StampGroup {
+  station: TicketStamp;
+  children: TicketStamp[];
+}
+
 /**
  * Event "passport": overall progress bar, certification eligibility & progress,
  * and, in full mode, separate stamp grids for Required for Certification and
- * Optional Booths. Compact mode shows only the progress summary.
+ * Optional Booths (with sub-booths grouped under their parent booths).
+ * Compact mode shows only the progress summary.
  */
 @Component({
   selector: 'app-stamp-card',
   standalone: true,
-  imports: [DatePipe],
+  imports: [DatePipe, NgTemplateOutlet],
   templateUrl: './stamp-card.component.html',
   styleUrl: './stamp-card.component.scss',
 })
@@ -24,6 +30,24 @@ export class StampCardComponent {
   readonly compact = input(false);
   /** Checkpoint id to highlight (e.g. the stamp just earned). */
   readonly highlightId = input<string | null>(null);
+
+  private readonly allGroups = computed<StampGroup[]>(() => {
+    const list = this.stamps();
+    const byId = new Set(list.map((s) => s.checkpointId));
+    const roots = list.filter((s) => !s.parentId || !byId.has(s.parentId));
+    return roots.map((station) => ({
+      station,
+      children: list.filter((s) => s.parentId === station.checkpointId),
+    }));
+  });
+
+  readonly requiredGroups = computed<StampGroup[]>(() =>
+    this.allGroups().filter((g) => Boolean(g.station.requiredForCertification)),
+  );
+
+  readonly optionalGroups = computed<StampGroup[]>(() =>
+    this.allGroups().filter((g) => !g.station.requiredForCertification),
+  );
 
   readonly requiredStamps = computed(() =>
     this.stamps().filter((s) => Boolean(s.requiredForCertification)),

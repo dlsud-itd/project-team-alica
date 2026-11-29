@@ -165,6 +165,7 @@ export interface EventDetailResponseDto extends EventResponseDto {
     name: string;
     location: string | null;
     type: string;
+    parentId: string | null;
     allowMultipleScans: boolean;
     requireMainEntry: boolean;
     requiredForCertification: boolean;
@@ -1093,6 +1094,7 @@ export class EventsService {
             name: true,
             location: true,
             type: true,
+            parentId: true,
             allowMultipleScans: true,
             requireMainEntry: true,
             requiredForCertification: true,
@@ -1214,6 +1216,7 @@ export class EventsService {
         name: c.name,
         location: c.location,
         type: c.type,
+        parentId: c.parentId ?? null,
         allowMultipleScans: c.allowMultipleScans,
         requireMainEntry: c.requireMainEntry,
         requiredForCertification: Boolean(c.requiredForCertification),

@@ -83,7 +83,86 @@
       }
     </div>
 
-    @if (stamps().length > 0) {
+    @if (stamps().length === 0) {
+      <p class="passport-group-empty">
+        No booths or activity stations have been added to this event yet.
+      </p>
+    } @else {
+      <ng-template #stampCardTpl let-group let-idx="idx" let-kind="kind">
+        @let stamp = group.station;
+        <li
+          class="stamp"
+          [class.stamp--required]="kind === 'required'"
+          [class.stamp--optional]="kind === 'optional'"
+          [class.visited]="stamp.visited"
+          [class.highlight]="stamp.checkpointId === highlightId()"
+          [attr.aria-label]="
+            stamp.name +
+            ', ' +
+            (kind === 'required' ? 'required' : 'optional') +
+            ', ' +
+            (stamp.visited ? 'completed' : 'pending')
+          "
+        >
+          <div class="stamp-badges-row">
+            <span class="stamp-class-tag" [class.is-required]="kind === 'required'">
+              {{ kind === 'required' ? 'Required for Certification' : 'Optional' }}
+            </span>
+            <span class="stamp-state-tag" [class.is-done]="stamp.visited">
+              {{ stamp.visited ? 'Completed' : 'Pending' }}
+            </span>
+          </div>
+
+          <span class="stamp-seal" aria-hidden="true">
+            @if (stamp.visited) {
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            } @else {
+              {{ idx + 1 }}
+            }
+          </span>
+
+          <span class="stamp-name">{{ stamp.name }}</span>
+
+          @if (stamp.location) {
+            <span class="stamp-meta">{{ stamp.location }}</span>
+          }
+          @if (stamp.visited && stamp.firstVisitedAt) {
+            <span class="stamp-meta stamp-meta--time">Scanned {{ stamp.firstVisitedAt | date: 'MMM d, h:mm a' }}</span>
+          }
+
+          @if (group.children.length > 0) {
+            <ul class="sub-booths-list" [attr.aria-label]="'Sub-booths under ' + stamp.name">
+              @for (sub of group.children; track sub.checkpointId) {
+                <li
+                  class="sub-booth-item"
+                  [class.visited]="sub.visited"
+                  [class.highlight]="sub.checkpointId === highlightId()"
+                >
+                  <div class="sub-booth-main">
+                    <span class="sub-booth-name">↳ {{ sub.name }}</span>
+                    @if (sub.location && sub.location !== stamp.location) {
+                      <span class="sub-booth-loc">{{ sub.location }}</span>
+                    }
+                  </div>
+                  <div class="sub-booth-meta">
+                    @if (!!sub.requiredForCertification !== !!stamp.requiredForCertification) {
+                      <span class="sub-cert-tag" [class.is-required]="sub.requiredForCertification">
+                        {{ sub.requiredForCertification ? 'Required' : 'Optional' }}
+                      </span>
+                    }
+                    <span class="stamp-state-tag" [class.is-done]="sub.visited">
+                      {{ sub.visited ? 'Completed' : 'Pending' }}
+                    </span>
+                  </div>
+                </li>
+              }
+            </ul>
+          }
+        </li>
+      </ng-template>
+
       <!-- Section A: Required for Certification -->
       <section class="passport-group passport-group--required" aria-label="Required for Certification">
         <header class="passport-group-header">
@@ -98,36 +177,14 @@
           </span>
         </header>
 
-        @if (requiredStamps().length === 0) {
+        @if (requiredGroups().length === 0) {
           <p class="passport-group-empty">No booths are marked as required for certification.</p>
         } @else {
           <ul class="stamp-grid">
-            @for (stamp of requiredStamps(); track stamp.checkpointId; let i = $index) {
-              <li
-                class="stamp stamp--required"
-                [class.visited]="stamp.visited"
-                [class.highlight]="stamp.checkpointId === highlightId()"
-                [attr.aria-label]="stamp.name + (stamp.visited ? ', required, completed' : ', required, pending')"
-              >
-                <span class="stamp-state-tag" [class.is-done]="stamp.visited">
-                  {{ stamp.visited ? 'Completed' : 'Pending' }}
-                </span>
-                <span class="stamp-seal" aria-hidden="true">
-                  @if (stamp.visited) {
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                  } @else {
-                    {{ i + 1 }}
-                  }
-                </span>
-                <span class="stamp-name">{{ stamp.name }}</span>
-                @if (stamp.visited && stamp.firstVisitedAt) {
-                  <span class="stamp-meta">{{ stamp.firstVisitedAt | date: 'MMM d, h:mm a' }}</span>
-                } @else if (stamp.location) {
-                  <span class="stamp-meta">{{ stamp.location }}</span>
-                }
-              </li>
+            @for (group of requiredGroups(); track group.station.checkpointId; let i = $index) {
+              <ng-container
+                *ngTemplateOutlet="stampCardTpl; context: { $implicit: group, idx: i, kind: 'required' }"
+              />
             }
           </ul>
         }
@@ -143,37 +200,18 @@
             </p>
           </div>
           <span class="passport-group-count">
-            {{ optionalStamps().length }}
+            {{ optionalGroups().length }}
           </span>
         </header>
 
-        @if (optionalStamps().length === 0) {
+        @if (optionalGroups().length === 0) {
           <p class="passport-group-empty">No optional booths for this event.</p>
         } @else {
           <ul class="stamp-grid">
-            @for (stamp of optionalStamps(); track stamp.checkpointId; let i = $index) {
-              <li
-                class="stamp stamp--optional"
-                [class.visited]="stamp.visited"
-                [class.highlight]="stamp.checkpointId === highlightId()"
-                [attr.aria-label]="stamp.name + (stamp.visited ? ', optional, visited' : ', optional, not visited yet')"
-              >
-                <span class="stamp-seal" aria-hidden="true">
-                  @if (stamp.visited) {
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                  } @else {
-                    {{ i + 1 }}
-                  }
-                </span>
-                <span class="stamp-name">{{ stamp.name }}</span>
-                @if (stamp.visited && stamp.firstVisitedAt) {
-                  <span class="stamp-meta">{{ stamp.firstVisitedAt | date: 'MMM d, h:mm a' }}</span>
-                } @else if (stamp.location) {
-                  <span class="stamp-meta">{{ stamp.location }}</span>
-                }
-              </li>
+            @for (group of optionalGroups(); track group.station.checkpointId; let i = $index) {
+              <ng-container
+                *ngTemplateOutlet="stampCardTpl; context: { $implicit: group, idx: i, kind: 'optional' }"
+              />
             }
           </ul>
         }

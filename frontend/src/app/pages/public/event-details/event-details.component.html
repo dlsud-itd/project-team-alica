@@ -106,29 +106,30 @@
         <!-- Main Column (Left): About, Schedule, Speakers -->
         <main class="main-column">
           <!-- Digital Stamp Card / Event Passport Section -->
-          @if (isPassportVisible() || userProgress()) {
+          @if (!preview() && (isRegistered() || isPassportVisible() || userProgress() || progressLoading() || progressError())) {
             <section class="details-section passport-section" id="event_passport_section">
               <div class="section-badge-header">
                 <span class="section-eyebrow">DIGITAL STAMP CARD</span>
-                @if (userProgress()?.ticketCode) {
-                  <span class="passport-ticket-badge">Ticket #{{ userProgress()!.ticketCode }}</span>
+                @if (userProgress()?.ticketCode || rsvpSuccess()?.ticketCode) {
+                  <span class="passport-ticket-badge">Ticket #{{ userProgress()?.ticketCode || rsvpSuccess()?.ticketCode }}</span>
                 }
               </div>
               <h2 class="section-title">Event Passport</h2>
               <p class="passport-desc">
-                Collect stamps by visiting checkpoint booths across the venue during the event.
+                Explore all event booths below and collect stamps by scanning at each station.
               </p>
 
-              @if (userProgress(); as progress) {
-                <app-stamp-card
-                  [progress]="progress"
-                  [stamps]="progress.stamps"
-                  [compact]="!isPassportVisible()"
-                />
-              } @else if (progressLoading()) {
+              @if (progressLoading()) {
                 <div class="passport-loading-state">
                   <div class="spinner-small" aria-hidden="true"></div>
-                  <span>Loading your digital stamp card...</span>
+                  <span>Loading booths and your digital stamp card...</span>
+                </div>
+              } @else if (progressError()) {
+                <div class="passport-empty-state" role="alert">
+                  <p>{{ progressError() }}</p>
+                  <button type="button" class="btn-claim-prompt" (click)="loadUserProgress(ev.id)">
+                    Retry
+                  </button>
                 </div>
               } @else if (!auth.isAuthenticated()) {
                 <div class="passport-empty-state">
@@ -137,12 +138,24 @@
                 </div>
               } @else if (!isRegistered()) {
                 <div class="passport-empty-state">
-                  <p>You have not registered for this event yet. Claim your pass below to start collecting stamps!</p>
+                  <p>You have not registered for this event yet. Claim your pass below to view booths and start collecting stamps!</p>
                   <button type="button" class="btn-claim-prompt" (click)="openRsvpModal()">Claim Ticket Pass</button>
                 </div>
+              } @else if (passportProgress(); as progress) {
+                @if (passportStamps().length === 0) {
+                  <div class="passport-empty-state">
+                    <p>No booths or activity stations have been added to this event yet.</p>
+                  </div>
+                } @else {
+                  <app-stamp-card
+                    [progress]="progress"
+                    [stamps]="passportStamps()"
+                    [compact]="false"
+                  />
+                }
               } @else {
                 <div class="passport-empty-state">
-                  <p>No booth stamps available for this event yet.</p>
+                  <p>No booths or activity stations have been added to this event yet.</p>
                 </div>
               }
             </section>

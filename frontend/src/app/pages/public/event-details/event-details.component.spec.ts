@@ -254,7 +254,136 @@ describe('EventDetailsComponent', () => {
     expect(passportSection?.textContent).toContain('DIGITAL STAMP CARD');
     expect(passportSection?.textContent).toContain('50%');
     expect(passportSection?.textContent).toContain('2 of 4 booths visited');
-    expect(passportSection?.querySelector('.stamp-grid')).toBeNull();
+    // Registered attendees immediately see the full booth sections without ?passport=true
+    expect(passportSection?.querySelector('.stamp-grid')).toBeTruthy();
+    expect(passportSection?.textContent).toContain('Booth 1');
+    expect(passportSection?.textContent).toContain('Booth 2');
+  });
+
+  it('shows all configured event booths separated into Required and Optional immediately after RSVP', () => {
+    authServiceSpy.user = () => ({ id: 'user-123', email: 'attendee@test.com', fullName: 'Alex Martin', role: 'USER' });
+    authServiceSpy.isAuthenticated = () => true;
+
+    const eventWithBooths: EventDetail = {
+      ...mockEvent,
+      checkpoints: [
+        {
+          id: 'gate-1',
+          name: 'Main Gate',
+          location: 'Lobby',
+          type: 'MAIN_ENTRY',
+          parentId: null,
+          allowMultipleScans: false,
+          requireMainEntry: false,
+          requiredForCertification: false,
+        },
+        {
+          id: 'b-req',
+          name: 'AI Lab Booth',
+          location: 'Hall B',
+          type: 'BOOTH',
+          parentId: null,
+          allowMultipleScans: true,
+          requireMainEntry: false,
+          requiredForCertification: true,
+        },
+        {
+          id: 'b-opt',
+          name: 'Photo Wall',
+          location: 'Hall C',
+          type: 'BOOTH',
+          parentId: null,
+          allowMultipleScans: true,
+          requireMainEntry: false,
+          requiredForCertification: false,
+        },
+      ],
+    };
+
+    fixture.detectChanges();
+    httpTesting.expectOne(`${environment.apiUrl}/events/devcon-manila-2026`).flush({ success: true, data: eventWithBooths });
+    httpTesting.expectOne(`${environment.apiUrl}/registrations/event/evt-devcon-manila-2026/progress`).flush({
+      success: true,
+      data: {
+        ticketCode: 'CHK-2026-9812A',
+        eventId: 'evt-devcon-manila-2026',
+        eventName: 'DevCon Manila 2026',
+        visitedCount: 0,
+        totalCount: 2,
+        percent: 0,
+        completed: false,
+        certification: {
+          requiredVisitedCount: 0,
+          requiredTotalCount: 1,
+          requiredPercent: 0,
+          hasRequiredBooths: true,
+          eligible: false,
+        },
+        stamps: [],
+      },
+    });
+
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const reqSection = el.querySelector('.passport-group--required');
+    const optSection = el.querySelector('.passport-group--optional');
+    expect(reqSection?.textContent).toContain('AI Lab Booth');
+    expect(reqSection?.textContent).toContain('Hall B');
+    expect(reqSection?.textContent).toContain('Pending');
+    expect(optSection?.textContent).toContain('Photo Wall');
+    expect(optSection?.textContent).toContain('Hall C');
+    // Main entry gate must not appear as a passport booth
+    expect(el.querySelector('#event_passport_section')?.textContent).not.toContain('Main Gate');
+  });
+
+  it('shows clean empty state when an event has no configured booths, and error state on failure', () => {
+    authServiceSpy.user = () => ({ id: 'user-123', email: 'attendee@test.com', fullName: 'Alex Martin', role: 'USER' });
+    authServiceSpy.isAuthenticated = () => true;
+
+    fixture.detectChanges();
+    httpTesting.expectOne(`${environment.apiUrl}/events/devcon-manila-2026`).flush({
+      success: true,
+      data: { ...mockEvent, checkpoints: [] },
+    });
+    httpTesting.expectOne(`${environment.apiUrl}/registrations/event/evt-devcon-manila-2026/progress`).flush({
+      success: true,
+      data: {
+        ticketCode: 'CHK-2026-9812A',
+        eventId: 'evt-devcon-manila-2026',
+        eventName: 'DevCon Manila 2026',
+        visitedCount: 0,
+        totalCount: 0,
+        percent: 0,
+        completed: false,
+        certification: {
+          requiredVisitedCount: 0,
+          requiredTotalCount: 0,
+          requiredPercent: 100,
+          hasRequiredBooths: false,
+          eligible: true,
+        },
+        stamps: [],
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('#event_passport_section')?.textContent).toContain(
+      'No booths or activity stations have been added to this event yet.',
+    );
+
+    // Trigger reload and simulate API error
+    component.loadUserProgress('evt-devcon-manila-2026');
+    fixture.detectChanges();
+    httpTesting
+      .expectOne(`${environment.apiUrl}/registrations/event/evt-devcon-manila-2026/progress`)
+      .flush('Server error', { status: 500, statusText: 'Internal Server Error' });
+    fixture.detectChanges();
+
+    expect(el.querySelector('#event_passport_section')?.textContent).toContain(
+      'Unable to load booth progress right now.',
+    );
   });
 
   it('renders Event Passport section when showPassport input is true', () => {

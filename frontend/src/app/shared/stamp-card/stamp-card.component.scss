@@ -261,7 +261,7 @@
   margin: 8px 0 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
   gap: 10px;
 }
 
@@ -271,11 +271,103 @@
   align-items: center;
   text-align: center;
   gap: 6px;
-  padding: 12px 8px;
+  padding: 12px 10px;
   border: 1.5px dashed var(--color-border-light, #e2e5e9);
   border-radius: 12px;
   background: var(--color-white, #ffffff);
   min-width: 0;
+}
+
+.stamp-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.stamp-class-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+
+  &.is-required {
+    background: #fef3c7;
+    color: #92400e;
+  }
+}
+
+.stamp-meta--time {
+  color: var(--color-forest-green, #0f6e56);
+  font-weight: 600;
+}
+
+.sub-booths-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--color-border-light, #e2e5e9);
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.sub-booth-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: #f8fafc;
+
+  &.visited {
+    background: var(--color-mint-light, #e1f5ee);
+  }
+}
+
+.sub-booth-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sub-booth-name {
+  font-weight: 600;
+  color: var(--color-charcoal-dark, #1a1a1a);
+  overflow-wrap: anywhere;
+}
+
+.sub-booth-loc {
+  font-size: 10px;
+  color: var(--color-slate-medium, #6b6b6b);
+}
+
+.sub-booth-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sub-cert-tag {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+
+  &.is-required {
+    background: #fef3c7;
+    color: #92400e;
+  }
 }
 
 .stamp-seal {

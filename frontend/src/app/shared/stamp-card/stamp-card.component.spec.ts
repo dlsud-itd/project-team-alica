@@ -156,4 +156,53 @@ describe('StampCardComponent', () => {
       'No Required Booths · Eligible',
     );
   });
+
+  it('groups sub-booths under their parent booth without duplicating cards', () => {
+    const withSub: TicketStamp[] = [
+      {
+        checkpointId: 'b1',
+        name: 'Cloud Booth',
+        location: 'Hall A',
+        type: 'BOOTH',
+        parentId: null,
+        requiredForCertification: true,
+        visited: false,
+        firstVisitedAt: null,
+      },
+      {
+        checkpointId: 'b1-sub',
+        name: 'Cloud Demo Desk',
+        location: 'Hall A - Table 2',
+        type: 'BOOTH',
+        parentId: 'b1',
+        requiredForCertification: true,
+        visited: true,
+        firstVisitedAt: '2026-11-29T02:00:00.000Z',
+      },
+    ];
+
+    fixture.componentRef.setInput('progress', {
+      visitedCount: 1,
+      totalCount: 2,
+      percent: 50,
+      completed: false,
+      certification: {
+        requiredVisitedCount: 1,
+        requiredTotalCount: 2,
+        requiredPercent: 50,
+        hasRequiredBooths: true,
+        eligible: false,
+      },
+    });
+    fixture.componentRef.setInput('stamps', withSub);
+    fixture.componentRef.setInput('compact', false);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('.stamp').length).toBe(1);
+    const subItems = el.querySelectorAll('.sub-booth-item');
+    expect(subItems.length).toBe(1);
+    expect(subItems[0].textContent).toContain('Cloud Demo Desk');
+    expect(subItems[0].textContent).toContain('Completed');
+  });
 });

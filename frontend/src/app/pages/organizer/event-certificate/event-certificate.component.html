@@ -27,7 +27,8 @@
             </span>
           </div>
           <p class="page-subtitle">
-            Upload your certificate design, customize where attendee names and event details appear, and automatically issue PDF certificates when attendees finish required booths.
+            Upload your complete certificate template and customize only the two automatic fields:
+            <strong>Attendee Full Name</strong> and <strong>Certificate ID</strong>.
           </p>
         </div>
 
@@ -58,9 +59,9 @@
           </svg>
           <div>
             <strong>No booths are currently marked "Required for Certification".</strong>
-            You can design and save your certificate now, then mark required booths in the
+            You can upload and save your template now, then mark required booths in the
             <a routerLink="../stations" class="inline-link">Stations tab</a>
-            so attendees unlock it automatically upon completion.
+            so attendees unlock certificates automatically upon completion.
           </div>
         </div>
       }
@@ -71,12 +72,12 @@
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
           </svg>
           <span>
-            Any changes you save to this active template will apply to <strong>future certificates only</strong>. Previously issued certificates remain unchanged.
+            Updates to this active template apply to <strong>future certificates only</strong>. Previously issued certificates remain unchanged.
           </span>
         </div>
       }
 
-      <!-- 5-Step Guided Setup Indicator -->
+      <!-- 4-Step Setup Progress -->
       <nav class="stepper" aria-label="Certificate setup steps">
         @for (item of steps; track item.step) {
           <button
@@ -108,20 +109,85 @@
       </div>
     }
 
-    <!-- STEP 1: UPLOAD CERTIFICATE BACKGROUND -->
+    <!-- STEP 1: BACKGROUND (UPLOAD COMPLETE CERTIFICATE TEMPLATE) -->
     @if (currentStep() === 1) {
       <section class="cert-card" aria-labelledby="step1-title">
         <header class="card-header">
           <div>
-            <span class="step-eyebrow">STEP 1 OF 5</span>
-            <h3 id="step1-title" class="card-title">Upload Certificate Background</h3>
+            <span class="step-eyebrow">STEP 1 OF 4</span>
+            <h3 id="step1-title" class="card-title">Upload Certificate Template</h3>
             <p class="card-subtitle">
-              Upload the design of your certificate. This will serve as the background of the certificates issued to attendees. The system will automatically add attendee information to your design.
+              Upload your complete, ready-to-use certificate design. Make sure all permanent details—such as the certificate title, wording, event name, event date, organizer name, signatory name/position, signature, logo, and borders—are already included in your file.
             </p>
           </div>
         </header>
 
-        <div class="card-body step1-grid">
+        <div class="card-body step1-stack">
+          <div class="template-instructions-grid">
+            <div class="guidance-box">
+              <h4 class="guidance-title">What Your Uploaded Template Should Contain</h4>
+              <p class="guidance-text">
+                Upload a finished design rather than a blank background. The system automatically inserts only each attendee's name and unique certificate ID after they qualify for certification.
+              </p>
+
+              <div class="checklist-columns">
+                <div>
+                  <p class="guidance-label">Already included in your file:</p>
+                  <ul class="guidance-list">
+                    <li>Certificate title and recognition wording</li>
+                    <li>Event name and event date</li>
+                    <li>Organizer or issuing institution name</li>
+                    <li>Authorized signatory name, position, and signature</li>
+                    <li>Organization or school logo</li>
+                    <li>Background design, colors, and borders</li>
+                  </ul>
+                </div>
+
+                <div class="system-adds-box">
+                  <p class="guidance-label">System adds automatically:</p>
+                  <ul class="system-adds-list">
+                    <li><strong>Attendee Full Name</strong></li>
+                    <li><strong>Unique Certificate ID</strong></li>
+                  </ul>
+                  <p class="system-adds-note">
+                    Leave space on your design where these two dynamic items should be placed in Step 2.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="visual-example-card" aria-label="Example of a finished certificate">
+              <span class="example-eyebrow">FINISHED CERTIFICATE EXAMPLE</span>
+              <div class="example-cert-frame">
+                <div class="example-static-top">
+                  <span class="ex-logo">[Your Logo]</span>
+                  <span class="ex-title">CERTIFICATE OF COMPLETION</span>
+                  <span class="ex-sub">This certifies that</span>
+                </div>
+
+                <div class="example-dynamic-slot example-dynamic-slot--name">
+                  <span class="ex-pill">Dynamic Field 1</span>
+                  <strong>Juan Dela Cruz</strong>
+                </div>
+
+                <div class="example-static-mid">
+                  <span>has completed all requirements for [Your Event Name] on [Event Date]</span>
+                </div>
+
+                <div class="example-static-bottom">
+                  <div class="example-dynamic-slot example-dynamic-slot--id">
+                    <span class="ex-pill">Dynamic Field 2</span>
+                    <code>CERT-2026-00001</code>
+                  </div>
+                  <div class="ex-signatory">
+                    <span class="ex-sig-line">[Printed Signature]</span>
+                    <span class="ex-sig-name">[Signatory Name &amp; Position]</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div class="upload-column">
             @if (backgroundError()) {
               <div class="alert-banner alert-error" role="alert">
@@ -157,7 +223,7 @@
                       [disabled]="uploadingBackground()"
                       (click)="bgFileInput.click()"
                     >
-                      {{ uploadingBackground() ? 'Uploading…' : 'Replace File' }}
+                      {{ uploadingBackground() ? 'Uploading…' : 'Replace Template' }}
                     </button>
                     <button
                       type="button"
@@ -171,14 +237,26 @@
                 </div>
 
                 <div class="bg-preview-frame" [style.aspect-ratio]="aspectRatioCss()">
-                  @if (pdfPreviewLoading()) {
-                    <div class="preview-loading">Rendering PDF preview…</div>
-                  } @else if (backgroundImageSrc(); as src) {
-                    <img [src]="src" alt="Uploaded certificate background preview" class="bg-preview-img" />
-                  } @else {
-                    <div class="preview-loading">
-                      PDF uploaded ({{ tpl.backgroundFileName }}). Preview unavailable in this browser, but PDF generation is ready.
+                  @if (previewLoading()) {
+                    <div class="preview-loading" role="status">
+                      <div class="spinner spinner--sm" aria-hidden="true"></div>
+                      <span>Loading uploaded certificate template preview…</span>
                     </div>
+                  } @else if (previewError()) {
+                    <div class="preview-error-inline" role="alert">
+                      <p>{{ previewError() }}</p>
+                      <button type="button" class="btn-secondary btn-sm" (click)="retryPreviewLoad()">
+                        Retry Loading Preview
+                      </button>
+                    </div>
+                  } @else if (backgroundImageSrc(); as src) {
+                    <img
+                      [src]="src"
+                      alt="Uploaded certificate template preview"
+                      class="bg-preview-img"
+                      (load)="onPreviewImageLoad()"
+                      (error)="onPreviewImageError()"
+                    />
                   }
                 </div>
               </div>
@@ -196,9 +274,9 @@
                   <line x1="12" y1="3" x2="12" y2="15"></line>
                 </svg>
                 <p class="dropzone-title">
-                  {{ uploadingBackground() ? 'Processing your certificate design…' : 'Drag and drop your certificate design here' }}
+                  {{ uploadingBackground() ? 'Processing your certificate template…' : 'Drag and drop your complete certificate template here' }}
                 </p>
-                <p class="dropzone-hint">Accepted formats: PDF, PNG, JPG/JPEG (up to 8MB). Required for certificate setup.</p>
+                <p class="dropzone-hint">Accepted formats: PDF, PNG, JPG/JPEG (up to 8MB). Landscape and portrait layouts supported.</p>
                 <button
                   type="button"
                   class="btn-primary"
@@ -210,25 +288,6 @@
               </div>
             }
           </div>
-
-          <aside class="guidance-box" aria-label="Certificate background guidelines">
-            <h4 class="guidance-title">What should I upload?</h4>
-            <p class="guidance-text">
-              Upload your certificate design with its background, borders, decorations, logos, and other design elements.
-            </p>
-            <p class="guidance-label">Your file may already contain:</p>
-            <ul class="guidance-list">
-              <li>Organization or school logo</li>
-              <li>Certificate title (e.g. "Certificate of Participation")</li>
-              <li>Decorative borders and background design</li>
-              <li>Permanent certificate text &amp; event branding</li>
-              <li>Other design elements that stay the same for every attendee</li>
-            </ul>
-            <div class="guidance-highlight">
-              <strong>Leave space for the attendee's name and other information that you want the system to insert automatically.</strong>
-              <p>The attendee's name and dynamic event information will be added in the next steps.</p>
-            </div>
-          </aside>
         </div>
 
         <footer class="card-footer">
@@ -239,184 +298,31 @@
             [disabled]="!tpl.hasBackground || uploadingBackground()"
             (click)="goToStep(2)"
           >
-            Continue to Step 2: Authorized Signatory →
+            Continue to Step 2: Customize Fields →
           </button>
         </footer>
       </section>
     }
 
-    <!-- STEP 2: AUTHORIZED SIGNATORY -->
-    @if (currentStep() === 2) {
+    <!-- STEP 2: CUSTOMIZE FIELDS — ONLY ATTENDEE FULL NAME & CERTIFICATE ID -->
+    @if (currentStep() === 2 && config(); as cfg) {
       <section class="cert-card" aria-labelledby="step2-title">
         <header class="card-header">
           <div>
-            <span class="step-eyebrow">STEP 2 OF 5</span>
-            <h3 id="step2-title" class="card-title">Authorized Signatory</h3>
+            <span class="step-eyebrow">STEP 2 OF 4</span>
+            <h3 id="step2-title" class="card-title">Customize Fields</h3>
             <p class="card-subtitle">
-              Add the signature and details of the person authorized to sign the certificate. This information will appear on every certificate issued for this event.
-            </p>
-          </div>
-        </header>
-
-        <div class="card-body step2-grid">
-          <!-- A. Signature Upload -->
-          <div class="subpanel">
-            <div class="subpanel-head">
-              <div>
-                <h4 class="subpanel-title">Upload Signature <span class="badge-optional">Optional</span></h4>
-                <p class="subpanel-desc">
-                  Upload a clear image of the authorized signatory's handwritten or digital signature. A transparent PNG is recommended for a cleaner appearance.
-                </p>
-              </div>
-            </div>
-
-            @if (signatureError()) {
-              <div class="alert-banner alert-error" role="alert">
-                <span>{{ signatureError() }}</span>
-              </div>
-            }
-
-            <input
-              #sigFileInput
-              type="file"
-              accept=".png,.jpg,.jpeg,image/png,image/jpeg"
-              class="sr-only-input"
-              (change)="onSignatureFileSelected($event)"
-            />
-
-            @if (tpl.hasSignature && tpl.signatureDataUrl) {
-              <div class="sig-preview-card">
-                <div class="sig-canvas-bg">
-                  <img [src]="tpl.signatureDataUrl" alt="Authorized signature preview" class="sig-preview-img" />
-                </div>
-                <div class="sig-preview-footer">
-                  <span class="file-name">{{ tpl.signatureFileName }}</span>
-                  <div class="file-actions">
-                    <button
-                      type="button"
-                      class="btn-secondary btn-sm"
-                      [disabled]="uploadingSignature()"
-                      (click)="sigFileInput.click()"
-                    >
-                      Replace
-                    </button>
-                    <button
-                      type="button"
-                      class="btn-danger-outline btn-sm"
-                      [disabled]="uploadingSignature()"
-                      (click)="removeSignature()"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              </div>
-            } @else {
-              <div
-                class="dropzone dropzone-compact"
-                [class.is-dragover]="dragOverSignature()"
-                (dragover)="onSignatureDragOver($event)"
-                (dragleave)="onSignatureDragLeave($event)"
-                (drop)="onSignatureDrop($event)"
-              >
-                <p class="dropzone-title">
-                  {{ uploadingSignature() ? 'Uploading signature…' : 'Upload signature image (optional)' }}
-                </p>
-                <p class="dropzone-hint">
-                  PNG (transparent background recommended) or JPG/JPEG up to 4MB. Skip if your background already contains a signature.
-                </p>
-                <button
-                  type="button"
-                  class="btn-secondary"
-                  [disabled]="uploadingSignature()"
-                  (click)="sigFileInput.click()"
-                >
-                  Browse Signature Image
-                </button>
-              </div>
-            }
-          </div>
-
-          <!-- B. Signatory Details -->
-          <div class="subpanel">
-            <div class="subpanel-head">
-              <div>
-                <h4 class="subpanel-title">Signatory Details <span class="badge-optional">Optional</span></h4>
-                <p class="subpanel-desc">
-                  Enter the signatory's name and position. Choose below whether to overlay them on the certificate (leave unchecked if already printed on your background).
-                </p>
-              </div>
-            </div>
-
-            <div class="form-stack">
-              <div class="form-group">
-                <label for="sig-name-input">Signatory Name</label>
-                <input
-                  id="sig-name-input"
-                  type="text"
-                  class="form-control"
-                  [ngModel]="signatoryName()"
-                  (ngModelChange)="signatoryName.set($event)"
-                  placeholder="e.g. Dr. Maria Santos"
-                />
-              </div>
-
-              <div class="form-group">
-                <label for="sig-pos-input">Position / Designation</label>
-                <input
-                  id="sig-pos-input"
-                  type="text"
-                  class="form-control"
-                  [ngModel]="signatoryPosition()"
-                  (ngModelChange)="signatoryPosition.set($event)"
-                  placeholder="e.g. Event Director"
-                />
-              </div>
-
-              <div class="toggle-group">
-                <label class="checkbox-row">
-                  <input
-                    type="checkbox"
-                    [checked]="isFieldEnabled('signatoryName')"
-                    (change)="toggleFieldEnabled('signatoryName', $any($event.target).checked)"
-                  />
-                  <span>Display Signatory Name on certificate</span>
-                </label>
-
-                <label class="checkbox-row">
-                  <input
-                    type="checkbox"
-                    [checked]="isFieldEnabled('signatoryPosition')"
-                    (change)="toggleFieldEnabled('signatoryPosition', $any($event.target).checked)"
-                  />
-                  <span>Display Signatory Position on certificate</span>
-                </label>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <footer class="card-footer">
-          <button type="button" class="btn-secondary" (click)="goToStep(1)">← Back</button>
-          <button type="button" class="btn-primary" (click)="goToStep(3)">
-            Continue to Step 3: Customize Fields →
-          </button>
-        </footer>
-      </section>
-    }
-
-    <!-- STEP 3: CERTIFICATE EDITOR & DYNAMIC FIELDS -->
-    @if (currentStep() === 3 && config(); as cfg) {
-      <section class="cert-card" aria-labelledby="step3-title">
-        <header class="card-header">
-          <div>
-            <span class="step-eyebrow">STEP 3 OF 5</span>
-            <h3 id="step3-title" class="card-title">Customize Certificate Information</h3>
-            <p class="card-subtitle">
-              Drag fields directly on the certificate to place them. Select any field to adjust its font, size, color, and alignment.
+              Position the attendee's name and certificate ID on your certificate. All other certificate details should already be included in your uploaded template.
             </p>
           </div>
           <div class="editor-toolbar">
+            <button
+              type="button"
+              class="btn-secondary btn-sm"
+              (click)="previewLongName.set(!previewLongName())"
+            >
+              {{ previewLongName() ? 'Sample: Short Name' : 'Test Long Name' }}
+            </button>
             <button
               type="button"
               class="btn-secondary btn-sm"
@@ -436,10 +342,15 @@
         </header>
 
         <div class="editor-layout">
-          <!-- Interactive Canvas Area -->
           <div class="canvas-column">
             <div class="sample-notice">
-              <span>Live preview uses sample data (<strong>Juan Dela Cruz</strong>, <strong>CERT-2026-00001</strong>). Real attendee &amp; event data will be inserted automatically on issuance.</span>
+              <span>
+                Live preview displays your uploaded template with sample data:
+                <strong>{{ getSampleValue('attendeeName') }}</strong>
+                &amp;
+                <strong>CERT-2026-00001</strong>.
+                Real attendee full names and unique certificate IDs are inserted automatically.
+              </span>
             </div>
 
             <div
@@ -447,16 +358,50 @@
               class="cert-canvas"
               [style.aspect-ratio]="aspectRatioCss()"
             >
-              @if (backgroundImageSrc(); as src) {
-                <img [src]="src" alt="Certificate canvas background" class="canvas-bg-img" draggable="false" />
+              @if (!previewError() && backgroundImageSrc(); as src) {
+                <img
+                  [src]="src"
+                  alt="Uploaded certificate template canvas"
+                  class="canvas-bg-img"
+                  draggable="false"
+                  (load)="onPreviewImageLoad()"
+                  (error)="onPreviewImageError()"
+                />
               }
 
-              <!-- Dynamic Text Fields -->
+              @if (previewLoading()) {
+                <div class="preview-status-overlay" role="status">
+                  <div class="spinner" aria-hidden="true"></div>
+                  <p>Loading uploaded certificate template…</p>
+                </div>
+              } @else if (previewError()) {
+                <div class="preview-status-overlay error" role="alert">
+                  <p>{{ previewError() }}</p>
+                  <div class="preview-retry-actions">
+                    <button type="button" class="btn-primary btn-sm" (click)="retryPreviewLoad()">
+                      Retry Loading Preview
+                    </button>
+                    <button type="button" class="btn-secondary btn-sm" (click)="goToStep(1)">
+                      Return to Background Step
+                    </button>
+                  </div>
+                </div>
+              } @else if (!backgroundImageSrc()) {
+                <div class="preview-status-overlay" role="status">
+                  <p>Preparing uploaded template preview…</p>
+                  <button type="button" class="btn-secondary btn-sm" (click)="retryPreviewLoad()">
+                    Load Preview
+                  </button>
+                </div>
+              }
+
               @for (field of cfg.fields; track field.key) {
                 @if (field.enabled) {
                   <div
                     class="canvas-field"
-                    [class.is-selected]="isSelectedField(field.key)"
+                    [class.canvas-field--name]="field.key === 'attendeeName'"
+                    [class.canvas-field--id]="field.key === 'certificateId'"
+                    [class.is-selected]="selectedFieldKey() === field.key"
                     [style.left.%]="field.x"
                     [style.top.%]="field.y"
                     [style.width.%]="field.width"
@@ -465,84 +410,38 @@
                     [style.color]="field.color"
                     [style.font-weight]="field.bold ? '700' : '400'"
                     [style.text-align]="field.align"
-                    (pointerdown)="startPointerInteraction($event, { kind: 'field', key: field.key }, 'move')"
+                    (pointerdown)="startPointerInteraction($event, field.key, 'move')"
                   >
                     <span class="field-tag">{{ field.label }}</span>
                     <span class="field-sample-text">{{ getSampleValue(field.key) }}</span>
-                    @if (isSelectedField(field.key)) {
+                    @if (selectedFieldKey() === field.key) {
                       <button
                         type="button"
                         class="resize-handle-width"
                         aria-label="Resize field width"
-                        title="Drag to resize width"
-                        (pointerdown)="startPointerInteraction($event, { kind: 'field', key: field.key }, 'resize')"
+                        title="Drag to resize text box width"
+                        (pointerdown)="startPointerInteraction($event, field.key, 'resize')"
                       ></button>
                     }
                   </div>
                 }
               }
-
-              <!-- Signature Overlay -->
-              @if (cfg.signature.enabled && tpl.hasSignature && tpl.signatureDataUrl) {
-                <div
-                  class="canvas-media"
-                  [class.is-selected]="isSelectedSignature()"
-                  [style.left.%]="cfg.signature.x"
-                  [style.top.%]="cfg.signature.y"
-                  [style.width.%]="cfg.signature.width"
-                  [style.height.%]="cfg.signature.height"
-                  (pointerdown)="startPointerInteraction($event, { kind: 'signature' }, 'move')"
-                >
-                  <img [src]="tpl.signatureDataUrl" alt="Authorized Signature" class="canvas-sig-img" draggable="false" />
-                  @if (isSelectedSignature()) {
-                    <button
-                      type="button"
-                      class="resize-handle-corner"
-                      aria-label="Resize signature"
-                      title="Drag to resize signature"
-                      (pointerdown)="startPointerInteraction($event, { kind: 'signature' }, 'resize')"
-                    ></button>
-                  }
-                </div>
-              }
-
-              <!-- Verification QR Code Overlay -->
-              @if (cfg.qrCode.enabled && sampleQrDataUrl()) {
-                <div
-                  class="canvas-qr"
-                  [class.is-selected]="isSelectedQr()"
-                  [style.left.%]="cfg.qrCode.x"
-                  [style.top.%]="cfg.qrCode.y"
-                  [style.width.%]="cfg.qrCode.size"
-                  (pointerdown)="startPointerInteraction($event, { kind: 'qrCode' }, 'move')"
-                >
-                  <img [src]="sampleQrDataUrl()" alt="Verification QR Code Preview" class="canvas-qr-img" draggable="false" />
-                  @if (isSelectedQr()) {
-                    <button
-                      type="button"
-                      class="resize-handle-corner"
-                      aria-label="Resize QR code"
-                      title="Drag to resize QR code"
-                      (pointerdown)="startPointerInteraction($event, { kind: 'qrCode' }, 'resize')"
-                    ></button>
-                  }
-                </div>
-              }
             </div>
           </div>
 
-          <!-- Side Inspector: Dynamic Fields & Styling -->
-          <aside class="inspector-column" aria-label="Certificate field settings">
+          <aside class="inspector-column" aria-label="Dynamic field controls">
             <div class="inspector-section">
               <h4 class="inspector-title">Dynamic Fields</h4>
-              <p class="inspector-hint">Toggle optional fields on or off depending on what is already on your background design.</p>
+              <p class="inspector-hint">
+                Select and drag these two fields directly on your certificate template.
+              </p>
 
               <div class="fields-checklist">
                 @for (field of cfg.fields; track field.key) {
                   <div
                     class="field-toggle-row"
-                    [class.is-active]="isSelectedField(field.key)"
-                    (click)="field.enabled && selectedItem.set({ kind: 'field', key: field.key })"
+                    [class.is-active]="selectedFieldKey() === field.key"
+                    (click)="field.enabled && selectedFieldKey.set(field.key)"
                   >
                     <label class="checkbox-row" (click)="$event.stopPropagation()">
                       <input
@@ -555,6 +454,8 @@
                         {{ field.label }}
                         @if (field.required) {
                           <span class="badge-required">Required</span>
+                        } @else {
+                          <span class="badge-optional">Visible</span>
                         }
                       </span>
                     </label>
@@ -562,70 +463,19 @@
                       <button
                         type="button"
                         class="btn-select-field"
-                        (click)="selectedItem.set({ kind: 'field', key: field.key }); $event.stopPropagation()"
+                        (click)="selectedFieldKey.set(field.key); $event.stopPropagation()"
                       >
                         Style
                       </button>
                     }
                   </div>
                 }
-
-                @if (tpl.hasSignature) {
-                  <div
-                    class="field-toggle-row"
-                    [class.is-active]="isSelectedSignature()"
-                    (click)="cfg.signature.enabled && selectedItem.set({ kind: 'signature' })"
-                  >
-                    <label class="checkbox-row" (click)="$event.stopPropagation()">
-                      <input
-                        type="checkbox"
-                        [checked]="cfg.signature.enabled"
-                        (change)="toggleSignatureEnabled($any($event.target).checked)"
-                      />
-                      <span class="field-toggle-name">Signature Image</span>
-                    </label>
-                    @if (cfg.signature.enabled) {
-                      <button
-                        type="button"
-                        class="btn-select-field"
-                        (click)="selectedItem.set({ kind: 'signature' }); $event.stopPropagation()"
-                      >
-                        Size
-                      </button>
-                    }
-                  </div>
-                }
-
-                <div
-                  class="field-toggle-row"
-                  [class.is-active]="isSelectedQr()"
-                  (click)="cfg.qrCode.enabled && selectedItem.set({ kind: 'qrCode' })"
-                >
-                  <label class="checkbox-row" (click)="$event.stopPropagation()">
-                    <input
-                      type="checkbox"
-                      [checked]="cfg.qrCode.enabled"
-                      (change)="toggleQrEnabled($any($event.target).checked)"
-                    />
-                    <span class="field-toggle-name">Verification QR Code</span>
-                  </label>
-                  @if (cfg.qrCode.enabled) {
-                    <button
-                      type="button"
-                      class="btn-select-field"
-                      (click)="selectedItem.set({ kind: 'qrCode' }); $event.stopPropagation()"
-                    >
-                      Size
-                    </button>
-                  }
-                </div>
               </div>
             </div>
 
-            <!-- Selected Item Inspector -->
             @if (selectedField(); as selField) {
               <div class="inspector-section">
-                <h4 class="inspector-title">Styling: {{ selField.label }}</h4>
+                <h4 class="inspector-title">Customize: {{ selField.label }}</h4>
                 <p class="inspector-hint">{{ selField.description }}</p>
 
                 <div class="style-controls">
@@ -729,9 +579,21 @@
                     </div>
                   </div>
 
+                  <div class="form-group">
+                    <label for="box-width-range">Text Box Width ({{ selField.width | number:'1.0-0' }}%)</label>
+                    <input
+                      id="box-width-range"
+                      type="range"
+                      min="12"
+                      max="100"
+                      [ngModel]="selField.width"
+                      (ngModelChange)="updateField(selField.key, { width: +$event })"
+                    />
+                  </div>
+
                   <details class="advanced-coords" [open]="showAdvancedPositioning()">
                     <summary (click)="showAdvancedPositioning.set(!showAdvancedPositioning()); $event.preventDefault()">
-                      Advanced exact coordinates (%)
+                      Fine-tune coordinates (%)
                     </summary>
                     <div class="coords-grid">
                       <label>
@@ -739,7 +601,7 @@
                         <input
                           type="number"
                           min="0"
-                          max="95"
+                          max="92"
                           step="0.5"
                           class="form-control"
                           [ngModel]="selField.x"
@@ -774,76 +636,33 @@
                   </details>
                 </div>
               </div>
-            } @else if (isSelectedSignature()) {
-              <div class="inspector-section">
-                <h4 class="inspector-title">Signature Size &amp; Position</h4>
-                <p class="inspector-hint">Drag the signature on the certificate or drag its bottom-right corner to resize.</p>
-                <div class="form-group">
-                  <label for="sig-width-range">Width ({{ cfg.signature.width }}%)</label>
-                  <input
-                    id="sig-width-range"
-                    type="range"
-                    min="8"
-                    max="45"
-                    [ngModel]="cfg.signature.width"
-                    (ngModelChange)="updateSignaturePlacement({ width: +$event })"
-                  />
-                </div>
-                <div class="form-group">
-                  <label for="sig-height-range">Height ({{ cfg.signature.height }}%)</label>
-                  <input
-                    id="sig-height-range"
-                    type="range"
-                    min="5"
-                    max="30"
-                    [ngModel]="cfg.signature.height"
-                    (ngModelChange)="updateSignaturePlacement({ height: +$event })"
-                  />
-                </div>
-              </div>
-            } @else if (isSelectedQr()) {
-              <div class="inspector-section">
-                <h4 class="inspector-title">Verification QR Code</h4>
-                <p class="inspector-hint">Points attendees and verifiers to the live Checkpoint certificate verification page.</p>
-                <div class="form-group">
-                  <label for="qr-size-range">QR Size ({{ cfg.qrCode.size }}%)</label>
-                  <input
-                    id="qr-size-range"
-                    type="range"
-                    min="6"
-                    max="25"
-                    [ngModel]="cfg.qrCode.size"
-                    (ngModelChange)="updateQrPlacement({ size: +$event })"
-                  />
-                </div>
-              </div>
             }
           </aside>
         </div>
 
         <footer class="card-footer">
-          <button type="button" class="btn-secondary" (click)="goToStep(2)">← Back</button>
+          <button type="button" class="btn-secondary" (click)="goToStep(1)">← Back to Background</button>
           <div class="footer-right-actions">
             <button type="button" class="btn-secondary" [disabled]="saving()" (click)="saveDraft()">
               {{ saving() ? 'Saving…' : 'Save Draft' }}
             </button>
-            <button type="button" class="btn-primary" (click)="goToStep(4)">
-              Continue to Step 4: Preview Certificate →
+            <button type="button" class="btn-primary" (click)="goToStep(3)">
+              Continue to Step 3: Preview →
             </button>
           </div>
         </footer>
       </section>
     }
 
-    <!-- STEP 4: FULL CERTIFICATE PREVIEW -->
-    @if (currentStep() === 4 && config(); as cfg) {
-      <section class="cert-card" aria-labelledby="step4-title">
+    <!-- STEP 3: PREVIEW -->
+    @if (currentStep() === 3 && config(); as cfg) {
+      <section class="cert-card" aria-labelledby="step3-title">
         <header class="card-header">
           <div>
-            <span class="step-eyebrow">STEP 4 OF 5</span>
-            <h3 id="step4-title" class="card-title">Preview Certificate</h3>
+            <span class="step-eyebrow">STEP 3 OF 4</span>
+            <h3 id="step3-title" class="card-title">Preview Certificate</h3>
             <p class="card-subtitle">
-              Review how the final certificate will look with sample attendee data before saving and activating.
+              Review the final layout using your uploaded template and the sample Attendee Full Name and Certificate ID before proceeding to Save &amp; Activate.
             </p>
           </div>
           <button
@@ -858,7 +677,13 @@
 
         <div class="card-body">
           <div class="sample-notice">
-            <span>Previewing with sample attendee <strong>Juan Dela Cruz</strong> and sample ID <strong>CERT-2026-00001</strong>.</span>
+            <span>
+              Sample values shown: <strong>Juan Dela Cruz</strong>
+              @if (certificateIdField()?.enabled) {
+                and <strong>CERT-2026-00001</strong>
+              }
+              . Personalized certificates are generated automatically for eligible attendees.
+            </span>
           </div>
 
           <div
@@ -866,8 +691,28 @@
             class="cert-canvas cert-canvas--readonly"
             [style.aspect-ratio]="aspectRatioCss()"
           >
-            @if (backgroundImageSrc(); as src) {
-              <img [src]="src" alt="Final certificate preview" class="canvas-bg-img" />
+            @if (!previewError() && backgroundImageSrc(); as src) {
+              <img
+                [src]="src"
+                alt="Final certificate preview"
+                class="canvas-bg-img"
+                (load)="onPreviewImageLoad()"
+                (error)="onPreviewImageError()"
+              />
+            }
+
+            @if (previewLoading()) {
+              <div class="preview-status-overlay" role="status">
+                <div class="spinner" aria-hidden="true"></div>
+                <p>Loading certificate preview…</p>
+              </div>
+            } @else if (previewError()) {
+              <div class="preview-status-overlay error" role="alert">
+                <p>{{ previewError() }}</p>
+                <button type="button" class="btn-primary btn-sm" (click)="retryPreviewLoad()">
+                  Retry Loading Preview
+                </button>
+              </div>
             }
 
             @for (field of cfg.fields; track field.key) {
@@ -883,48 +728,66 @@
                   [style.font-weight]="field.bold ? '700' : '400'"
                   [style.text-align]="field.align"
                 >
-                  <span class="field-sample-text">{{ getSampleValue(field.key) }}</span>
+                  <span class="field-sample-text">{{ field.key === 'attendeeName' ? 'Juan Dela Cruz' : 'CERT-2026-00001' }}</span>
                 </div>
               }
             }
-
-            @if (cfg.signature.enabled && tpl.hasSignature && tpl.signatureDataUrl) {
-              <div
-                class="canvas-media canvas-media--readonly"
-                [style.left.%]="cfg.signature.x"
-                [style.top.%]="cfg.signature.y"
-                [style.width.%]="cfg.signature.width"
-                [style.height.%]="cfg.signature.height"
-              >
-                <img [src]="tpl.signatureDataUrl" alt="Signatory signature" class="canvas-sig-img" />
-              </div>
-            }
-
-            @if (cfg.qrCode.enabled && sampleQrDataUrl()) {
-              <div
-                class="canvas-qr canvas-qr--readonly"
-                [style.left.%]="cfg.qrCode.x"
-                [style.top.%]="cfg.qrCode.y"
-                [style.width.%]="cfg.qrCode.size"
-              >
-                <img [src]="sampleQrDataUrl()" alt="Verification QR code" class="canvas-qr-img" />
-              </div>
-            }
           </div>
+        </div>
 
-          <!-- Pre-activation Validation Checklist -->
+        <footer class="card-footer">
+          <button type="button" class="btn-secondary" (click)="goToStep(2)">← Back to Customize Fields</button>
+          <button type="button" class="btn-primary" (click)="goToStep(4)">
+            Continue to Step 4: Save &amp; Activate →
+          </button>
+        </footer>
+      </section>
+    }
+
+    <!-- STEP 4: SAVE & ACTIVATE -->
+    @if (currentStep() === 4 && config(); as cfg) {
+      <section class="cert-card" aria-labelledby="step4-title">
+        <header class="card-header">
+          <div>
+            <span class="step-eyebrow">STEP 4 OF 4</span>
+            <h3 id="step4-title" class="card-title">Save &amp; Activate</h3>
+            <p class="card-subtitle">
+              Save your certificate configuration or activate it so attendees automatically receive their personalized PDF certificate upon completing all required certification booths.
+            </p>
+          </div>
+        </header>
+
+        <div class="card-body">
           <div class="validation-panel">
-            <h4 class="validation-title">Activation Readiness</h4>
+            <h4 class="validation-title">Configuration Summary</h4>
             <ul class="validation-list">
               <li [class.is-ok]="tpl.hasBackground">
                 <span>{{ tpl.hasBackground ? '✓' : '✕' }}</span>
-                <span>Valid certificate background uploaded</span>
+                <span>Uploaded certificate template: {{ tpl.backgroundFileName || 'None' }}</span>
               </li>
               <li [class.is-ok]="!!attendeeField()?.enabled">
                 <span>{{ attendeeField()?.enabled ? '✓' : '✕' }}</span>
-                <span>Attendee Full Name field configured and visible</span>
+                <span>Attendee Full Name configured (automatically inserts attendee account name)</span>
+              </li>
+              <li class="is-ok">
+                <span>{{ certificateIdField()?.enabled ? '✓' : '•' }}</span>
+                <span>
+                  Certificate ID:
+                  {{ certificateIdField()?.enabled ? 'Displayed on certificate (unique ID generated per attendee)' : 'Hidden on design (unique verification ID still generated)' }}
+                </span>
+              </li>
+              <li [class.is-ok]="tpl.hasRequiredBooths">
+                <span>{{ tpl.hasRequiredBooths ? '✓' : '!' }}</span>
+                <span>
+                  @if (tpl.hasRequiredBooths) {
+                    {{ tpl.requiredBoothsCount }} required certification {{ tpl.requiredBoothsCount === 1 ? 'booth' : 'booths' }} configured
+                  } @else {
+                    No booths marked Required for Certification yet (mark them in Stations to enable auto-issuance)
+                  }
+                </span>
               </li>
             </ul>
+
             @if (validationErrors().length > 0) {
               <p class="validation-error">{{ validationErrors().join(' ') }}</p>
             }
@@ -932,90 +795,10 @@
         </div>
 
         <footer class="card-footer">
-          <button type="button" class="btn-secondary" (click)="goToStep(3)">← Back to Editor</button>
+          <button type="button" class="btn-secondary" (click)="goToStep(3)">← Back to Preview</button>
           <div class="footer-right-actions">
             <button type="button" class="btn-secondary" [disabled]="saving()" (click)="saveDraft()">
-              {{ saving() ? 'Saving…' : 'Save Certificate Configuration' }}
-            </button>
-            <button
-              type="button"
-              class="btn-primary"
-              [disabled]="activating() || !canActivate()"
-              (click)="activateCertificate()"
-            >
-              {{ activating() ? 'Activating…' : 'Activate Certificate' }}
-            </button>
-          </div>
-        </footer>
-      </section>
-    }
-
-    <!-- STEP 5: SAVE AND MANAGE -->
-    @if (currentStep() === 5 && config(); as cfg) {
-      <section class="cert-card" aria-labelledby="step5-title">
-        <header class="card-header">
-          <div>
-            <span class="step-eyebrow">STEP 5 OF 5</span>
-            <h3 id="step5-title" class="card-title">Save and Manage Certificate Configuration</h3>
-            <p class="card-subtitle">
-              Your certificate configuration is linked to <strong>{{ tpl.eventName }}</strong>.
-            </p>
-          </div>
-        </header>
-
-        <div class="card-body">
-          <div class="summary-status-box" [class.is-active]="configStatus() === 'ACTIVE'">
-            <div>
-              <span class="summary-eyebrow">CURRENT STATUS</span>
-              <h4 class="summary-heading">{{ statusLabel() }}</h4>
-              <p class="summary-desc">
-                @if (configStatus() === 'ACTIVE') {
-                  Attendees who complete all required certification booths for this event will automatically receive a personalized PDF certificate using this template.
-                } @else {
-                  This template is saved as a draft. Activate it when you are ready for eligible attendees to automatically receive certificates.
-                }
-              </p>
-            </div>
-          </div>
-
-          <dl class="summary-dl">
-            <div class="dl-row">
-              <dt>Certificate Background</dt>
-              <dd>{{ tpl.backgroundFileName || 'Not uploaded' }}</dd>
-            </div>
-            <div class="dl-row">
-              <dt>Signature Image</dt>
-              <dd>{{ tpl.hasSignature ? tpl.signatureFileName : 'None (optional)' }}</dd>
-            </div>
-            <div class="dl-row">
-              <dt>Signatory Details</dt>
-              <dd>{{ signatoryName() || 'Not set' }}{{ signatoryPosition() ? ' — ' + signatoryPosition() : '' }}</dd>
-            </div>
-            <div class="dl-row">
-              <dt>Enabled Dynamic Fields</dt>
-              <dd>
-                @for (f of cfg.fields; track f.key) {
-                  @if (f.enabled) {
-                    <span class="chip">{{ f.label }}</span>
-                  }
-                }
-                @if (cfg.qrCode.enabled) {
-                  <span class="chip">Verification QR Code</span>
-                }
-              </dd>
-            </div>
-            <div class="dl-row">
-              <dt>Certificates Issued</dt>
-              <dd>{{ tpl.issuedCount }}</dd>
-            </div>
-          </dl>
-        </div>
-
-        <footer class="card-footer">
-          <button type="button" class="btn-secondary" (click)="goToStep(3)">← Reopen Editor</button>
-          <div class="footer-right-actions">
-            <button type="button" class="btn-secondary" [disabled]="saving()" (click)="saveDraft()">
-              {{ saving() ? 'Saving…' : 'Save Configuration' }}
+              {{ saving() ? 'Saving…' : 'Save Draft' }}
             </button>
             @if (configStatus() === 'ACTIVE') {
               <button
@@ -1026,6 +809,14 @@
               >
                 Pause (Switch to Draft)
               </button>
+              <button
+                type="button"
+                class="btn-primary"
+                [disabled]="activating() || !canActivate()"
+                (click)="activateCertificate()"
+              >
+                {{ activating() ? 'Updating…' : 'Update Active Template' }}
+              </button>
             } @else {
               <button
                 type="button"
@@ -1033,7 +824,7 @@
                 [disabled]="activating() || !canActivate()"
                 (click)="activateCertificate()"
               >
-                {{ activating() ? 'Activating…' : 'Activate Certificate' }}
+                {{ activating() ? 'Activating…' : 'Save & Activate Certificate' }}
               </button>
             }
           </div>

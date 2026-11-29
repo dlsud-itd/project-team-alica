@@ -26,24 +26,16 @@ describe('EventCertificateComponent', () => {
     backgroundPreviewUrl: null,
     backgroundWidth: null,
     backgroundHeight: null,
-    hasSignature: false,
-    signatureFileName: null,
-    signatureMimeType: null,
-    signatureDataUrl: null,
-    signatureWidth: null,
-    signatureHeight: null,
-    signatoryName: '',
-    signatoryPosition: '',
     config: {
       fields: [
         {
           key: 'attendeeName',
           label: 'Attendee Full Name',
-          description: 'Attendee name',
+          description: 'Attendee full name',
           required: true,
           enabled: true,
           x: 15,
-          y: 42,
+          y: 44,
           width: 70,
           fontFamily: 'serif',
           fontSize: 42,
@@ -52,23 +44,21 @@ describe('EventCertificateComponent', () => {
           align: 'center',
         },
         {
-          key: 'eventName',
-          label: 'Event Name',
-          description: 'Event title',
+          key: 'certificateId',
+          label: 'Certificate ID',
+          description: 'Unique certificate verification ID',
           required: false,
-          enabled: false,
-          x: 15,
-          y: 55,
-          width: 70,
-          fontFamily: 'sans',
-          fontSize: 20,
-          color: '#1f2937',
-          bold: true,
-          align: 'center',
+          enabled: true,
+          x: 10,
+          y: 88,
+          width: 30,
+          fontFamily: 'mono',
+          fontSize: 13,
+          color: '#4b5563',
+          bold: false,
+          align: 'left',
         },
       ],
-      signature: { enabled: false, x: 62, y: 66, width: 20, height: 11 },
-      qrCode: { enabled: false, x: 84, y: 78, size: 10 },
     },
     activatedAt: null,
     updatedAt: null,
@@ -104,7 +94,7 @@ describe('EventCertificateComponent', () => {
     httpTesting.verify();
   });
 
-  it('loads configuration and shows guided Step 1 instructions', () => {
+  it('shows exact 4-step wizard without Signatory step and clear complete template instructions', () => {
     fixture.detectChanges();
     httpTesting
       .expectOne(`${environment.apiUrl}/events/evt-1/certificate-template`)
@@ -112,9 +102,22 @@ describe('EventCertificateComponent', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.textContent).toContain('Upload Certificate Background');
-    expect(el.textContent).toContain('What should I upload?');
-    expect(el.textContent).toContain('Not Configured');
+    const stepTitles = Array.from(el.querySelectorAll('.step-item .step-title')).map((s) =>
+      s.textContent?.trim(),
+    );
+    expect(stepTitles).toEqual([
+      'Background',
+      'Customize Fields',
+      'Preview',
+      'Save & Activate',
+    ]);
+    expect(el.textContent).not.toContain('Authorized Signatory');
+    expect(el.textContent).not.toContain('Upload Signature');
+    expect(el.textContent).toContain('Upload Certificate Template');
+    expect(el.textContent).toContain('Already included in your file:');
+    expect(el.textContent).toContain('System adds automatically:');
+    expect(el.textContent).toContain('Attendee Full Name');
+    expect(el.textContent).toContain('Unique Certificate ID');
   });
 
   it('shows clear error when an invalid file type is selected', async () => {
@@ -131,7 +134,7 @@ describe('EventCertificateComponent', () => {
     expect(component.backgroundError()).toContain('Unsupported file type');
   });
 
-  it('allows navigating through steps, customizing fields, and activating when background is present', () => {
+  it('renders uploaded template image in Customize Fields with Attendee Full Name & Certificate ID, persists across steps, previews, and activates', () => {
     fixture.detectChanges();
     httpTesting
       .expectOne(`${environment.apiUrl}/events/evt-1/certificate-template`)
@@ -141,7 +144,7 @@ describe('EventCertificateComponent', () => {
           ...baseTemplate,
           configurationStatus: 'DRAFT',
           hasBackground: true,
-          backgroundFileName: 'cert.png',
+          backgroundFileName: 'complete-cert.png',
           backgroundMimeType: 'image/png',
           backgroundDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
           backgroundWidth: 1122,
@@ -150,16 +153,56 @@ describe('EventCertificateComponent', () => {
       });
     fixture.detectChanges();
 
+    // Automatically opens in Step 2 (Customize Fields) when template exists
+    expect(component.currentStep()).toBe(2);
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Uploaded template background image is actually rendered on canvas
+    const canvasImg = el.querySelector('img.canvas-bg-img') as HTMLImageElement | null;
+    expect(canvasImg).not.toBeNull();
+    expect(canvasImg?.getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=');
+    expect(component.aspectRatioCss()).toBe('1122 / 794');
+
+    // Only the 2 dynamic fields exist (no Verification QR Code)
+    const fieldRows = el.querySelectorAll('.field-toggle-row');
+    expect(fieldRows.length).toBe(2);
+    expect(el.textContent).not.toContain('Verification QR Code');
+    expect(el.textContent).toContain('Juan Dela Cruz');
+    expect(el.textContent).toContain('CERT-2026-00001');
+
+    // Position and style both fields
+    component.updateField('attendeeName', { color: '#0f6e56', fontSize: 48, x: 20, y: 48 }, true);
+    component.updateField('certificateId', { color: '#1e3a8a', bold: true, x: 12, y: 84 }, true);
+
+    // Navigate back to Step 1 (Background) and return to Step 2 (Customize Fields)
+    component.goToStep(1);
+    fixture.detectChanges();
+    expect(component.currentStep()).toBe(1);
+    expect(el.querySelector('img.bg-preview-img')?.getAttribute('src')).toBe(
+      'data:image/png;base64,iVBORw0KGgo=',
+    );
+
+    component.goToStep(2);
+    fixture.detectChanges();
+    expect(component.currentStep()).toBe(2);
+    expect(el.querySelector('img.canvas-bg-img')?.getAttribute('src')).toBe(
+      'data:image/png;base64,iVBORw0KGgo=',
+    );
+    expect(component.attendeeField()?.x).toBe(20);
+    expect(component.certificateIdField()?.bold).toBe(true);
+
+    // Step 3: Preview
     component.goToStep(3);
     fixture.detectChanges();
+    expect(component.currentStep()).toBe(3);
+    expect(el.querySelector('img.canvas-bg-img')?.getAttribute('src')).toBe(
+      'data:image/png;base64,iVBORw0KGgo=',
+    );
 
-    component.toggleFieldEnabled('eventName', true);
-    component.updateField('attendeeName', { color: '#0f6e56', fontSize: 48 }, true);
-    expect(component.config()?.fields.find((f) => f.key === 'eventName')?.enabled).toBe(true);
-    expect(component.config()?.fields.find((f) => f.key === 'attendeeName')?.color).toBe('#0f6e56');
-
+    // Step 4: Save & Activate
     component.goToStep(4);
     fixture.detectChanges();
+    expect(component.currentStep()).toBe(4);
     expect(component.canActivate()).toBe(true);
 
     component.activateCertificate();
@@ -173,7 +216,7 @@ describe('EventCertificateComponent', () => {
         ...baseTemplate,
         configurationStatus: 'ACTIVE',
         hasBackground: true,
-        backgroundFileName: 'cert.png',
+        backgroundFileName: 'complete-cert.png',
         backgroundMimeType: 'image/png',
         backgroundDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
         backgroundWidth: 1122,
@@ -182,7 +225,41 @@ describe('EventCertificateComponent', () => {
     });
     fixture.detectChanges();
 
-    expect(component.currentStep()).toBe(5);
+    expect(component.currentStep()).toBe(4);
     expect(component.configStatus()).toBe('ACTIVE');
+  });
+
+  it('shows helpful error and retry option when preview fails to load instead of blank canvas', async () => {
+    fixture.detectChanges();
+    httpTesting
+      .expectOne(`${environment.apiUrl}/events/evt-1/certificate-template`)
+      .flush({
+        success: true,
+        data: {
+          ...baseTemplate,
+          configurationStatus: 'DRAFT',
+          hasBackground: true,
+          backgroundFileName: 'broken.png',
+          backgroundMimeType: 'image/png',
+          backgroundDataUrl: null,
+          backgroundWidth: 1122,
+          backgroundHeight: 794,
+        },
+      });
+
+    // Fallback blob request fails -> should show error + Retry button instead of broken img
+    const blobReq = httpTesting.expectOne(
+      `${environment.apiUrl}/events/evt-1/certificate-template/background`,
+    );
+    blobReq.flush(new Blob(['Not Found']), { status: 404, statusText: 'Not Found' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(component.previewError()).toContain('Could not load');
+    expect(el.querySelector('img.canvas-bg-img')).toBeNull();
+    expect(el.querySelector('.preview-status-overlay.error')?.textContent).toContain(
+      'Retry Loading Preview',
+    );
   });
 });

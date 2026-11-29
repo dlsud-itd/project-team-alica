@@ -65,6 +65,24 @@ describe('Login', () => {
     expect(component.loginForm.controls.password.value).toBe('');
   });
 
+  it('should show clear backend connection message when status is 0 or Failed to fetch', () => {
+    vi.spyOn(authService, 'login').mockReturnValue(
+      throwError(() => ({
+        status: 0,
+        error: { message: 'Failed to fetch' },
+      })),
+    );
+
+    component.loginForm.patchValue({
+      email: 'organizer@example.com',
+      password: 'SecurePassword123!',
+    });
+
+    component.onSubmit();
+    expect(component.errorMessage).toContain('Unable to connect to the backend server');
+    expect(component.loginForm.controls.password.value).toBe('SecurePassword123!');
+  });
+
   it('should succeed when submitting valid credentials', () => {
     vi.spyOn(authService, 'login').mockReturnValue(
       of({

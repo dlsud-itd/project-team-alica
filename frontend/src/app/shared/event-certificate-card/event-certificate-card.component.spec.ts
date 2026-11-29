@@ -59,8 +59,6 @@ describe('EventCertificateCardComponent', () => {
         eventDateText: 'December 15, 2026',
         attendeeName: 'Juan Dela Cruz',
         issuedAt: '2026-12-15T10:00:00Z',
-        signatoryName: 'Dr. Maria Santos',
-        signatoryPosition: 'Event Director',
         verificationUrl: 'http://localhost:4200/certificates/verify/CERT-2026-99999',
       },
       message: 'Your certificate is ready.',

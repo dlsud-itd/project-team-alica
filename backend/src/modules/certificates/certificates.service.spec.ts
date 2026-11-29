@@ -10,7 +10,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { UserSummaryDto } from '../auth/auth.service.js';
 import { CertificatesService } from './certificates.service.js';
-import { createDefaultCertificateConfig } from './certificates.types.js';
+import {
+  createDefaultCertificateConfig,
+  normalizeCertificateConfig,
+} from './certificates.types.js';
 
 // Valid 1x1 transparent PNG
 const SAMPLE_PNG = Buffer.from(
@@ -35,17 +38,17 @@ describe('CertificatesService', () => {
     role: 'ORGANIZER',
   };
 
-  const attendee: UserSummaryDto = {
+  const attendee1: UserSummaryDto = {
     id: 'usr-att-1',
     email: 'juan@dlsud.edu.ph',
     fullName: 'Juan Dela Cruz',
     role: 'ATTENDEE',
   };
 
-  const otherAttendee: UserSummaryDto = {
+  const attendee2: UserSummaryDto = {
     id: 'usr-att-2',
-    email: 'other@dlsud.edu.ph',
-    fullName: 'Other User',
+    email: 'maria@dlsud.edu.ph',
+    fullName: 'Maria Cristina Evangelista-Villanueva III',
     role: 'ATTENDEE',
   };
 
@@ -115,13 +118,6 @@ describe('CertificatesService', () => {
             backgroundPreviewUrl: null,
             backgroundWidth: 1122,
             backgroundHeight: 794,
-            signatureFileName: null,
-            signatureMimeType: null,
-            signatureBytes: null,
-            signatureWidth: null,
-            signatureHeight: null,
-            signatoryName: 'Dr. Maria Santos',
-            signatoryPosition: 'Event Director',
             config: createDefaultCertificateConfig(),
             activatedAt: new Date(),
             updatedAt: new Date(),
@@ -136,7 +132,7 @@ describe('CertificatesService', () => {
         findMany: vi.fn().mockResolvedValue([]),
         create: vi.fn().mockImplementation(({ data }) =>
           Promise.resolve({
-            id: 'cert-row-1',
+            id: `cert-row-${Math.random().toString(36).slice(2, 6)}`,
             ...data,
           }),
         ),
@@ -163,13 +159,29 @@ describe('CertificatesService', () => {
     service = module.get(CertificatesService);
   });
 
+  it('keeps strictly only Attendee Full Name and Certificate ID in normalized config', () => {
+    const normalized = normalizeCertificateConfig({
+      fields: [
+        { key: 'attendeeName', enabled: true, x: 20, y: 45, width: 60 },
+        { key: 'certificateId', enabled: false, x: 12, y: 86, width: 25 },
+        { key: 'eventName', enabled: true, x: 10, y: 10, width: 80 },
+        { key: 'signatoryName', enabled: true, x: 50, y: 80, width: 30 },
+      ],
+    });
+    expect(normalized.fields.map((f) => f.key)).toEqual([
+      'attendeeName',
+      'certificateId',
+    ]);
+    expect(normalized.fields[1].enabled).toBe(false);
+  });
+
   it('rejects non-organizers trying to fetch or configure certificate templates', async () => {
     await expect(
-      service.getTemplateForOrganizer(attendee, 'evt-1'),
+      service.getTemplateForOrganizer(attendee1, 'evt-1'),
     ).rejects.toThrow(ForbiddenException);
   });
 
-  it('rejects invalid file types on background and signature upload', async () => {
+  it('rejects invalid file types on template upload', async () => {
     await expect(
       service.uploadBackground(organizer, 'evt-1', {
         originalname: 'notes.txt',
@@ -178,18 +190,9 @@ describe('CertificatesService', () => {
         buffer: Buffer.from('hello world!'),
       }),
     ).rejects.toThrow(BadRequestException);
-
-    await expect(
-      service.uploadSignature(organizer, 'evt-1', {
-        originalname: 'sig.pdf',
-        mimetype: 'application/pdf',
-        size: 100,
-        buffer: await makeSamplePdfBuffer(),
-      }),
-    ).rejects.toThrow(BadRequestException);
   });
 
-  it('uploads PNG and PDF backgrounds and preserves PDF page dimensions', async () => {
+  it('uploads PNG and PDF complete templates and preserves PDF page dimensions', async () => {
     const pngRes = await service.uploadBackground(organizer, 'evt-1', {
       originalname: 'bg.png',
       mimetype: 'image/png',
@@ -201,7 +204,7 @@ describe('CertificatesService', () => {
 
     const pdfBuf = await makeSamplePdfBuffer();
     const pdfRes = await service.uploadBackground(organizer, 'evt-1', {
-      originalname: 'template.pdf',
+      originalname: 'complete-certificate.pdf',
       mimetype: 'application/pdf',
       size: pdfBuf.length,
       buffer: pdfBuf,
@@ -212,7 +215,7 @@ describe('CertificatesService', () => {
     expect(pdfRes.backgroundHeight).toBe(595);
   });
 
-  it('prevents activation if background is missing or Attendee Full Name is disabled', async () => {
+  it('prevents activation if template is missing or Attendee Full Name is disabled', async () => {
     await expect(service.activateTemplate(organizer, 'evt-1')).rejects.toThrow(
       BadRequestException,
     );
@@ -240,16 +243,15 @@ describe('CertificatesService', () => {
       id: 'tkt-1',
       ticketCode: 'TKT-1',
       eventId: 'evt-1',
-      userId: attendee.id,
+      userId: attendee1.id,
       firstName: 'Juan',
       lastName: 'Dela Cruz',
-      email: attendee.email,
+      email: attendee1.email,
       status: TicketStatus.REGISTERED,
-      user: { id: attendee.id, fullName: attendee.fullName },
+      user: { id: attendee1.id, fullName: attendee1.fullName },
       event: eventRow,
     });
 
-    // Only 1 of 2 required booths + 1 optional booth visited -> NOT eligible
     prisma.attendanceLog.findMany.mockResolvedValue([
       { checkpointId: 'chk-req-1', scannedAt: new Date() },
       { checkpointId: 'chk-opt-1', scannedAt: new Date() },
@@ -260,7 +262,6 @@ describe('CertificatesService', () => {
     expect(incomplete.reason).toBe('NOT_ELIGIBLE');
     expect(prisma.issuedCertificate.create).not.toHaveBeenCalled();
 
-    // Event with 0 required booths -> does NOT auto-issue
     prisma.checkpoint.findMany.mockResolvedValue([
       {
         id: 'chk-opt-1',
@@ -281,12 +282,12 @@ describe('CertificatesService', () => {
       id: 'tkt-1',
       ticketCode: 'TKT-1',
       eventId: 'evt-1',
-      userId: attendee.id,
+      userId: attendee1.id,
       firstName: 'Juan',
       lastName: 'Dela Cruz',
-      email: attendee.email,
+      email: attendee1.email,
       status: TicketStatus.REGISTERED,
-      user: { id: attendee.id, fullName: attendee.fullName },
+      user: { id: attendee1.id, fullName: attendee1.fullName },
       event: eventRow,
     });
     prisma.attendanceLog.findMany.mockResolvedValue([
@@ -307,29 +308,8 @@ describe('CertificatesService', () => {
     expect(res.reason).toBe('TEMPLATE_INACTIVE');
   });
 
-  it('automatically generates a valid personalized PDF certificate when eligible and template is active', async () => {
-    prisma.ticket.findUnique.mockResolvedValue({
-      id: 'tkt-1',
-      ticketCode: 'TKT-1',
-      eventId: 'evt-1',
-      userId: attendee.id,
-      firstName: 'Ticket',
-      lastName: 'Fallback',
-      email: attendee.email,
-      status: TicketStatus.REGISTERED,
-      user: { id: attendee.id, fullName: 'Juan Dela Cruz' },
-      event: eventRow,
-    });
-    prisma.attendanceLog.findMany.mockResolvedValue([
-      { checkpointId: 'chk-req-1', scannedAt: new Date() },
-      { checkpointId: 'chk-req-2', scannedAt: new Date() },
-    ]);
-
+  it('issues unique personalized PDFs for multiple eligible attendees, handles long names, and is idempotent', async () => {
     const cfg = createDefaultCertificateConfig();
-    cfg.fields = cfg.fields.map((f) => ({ ...f, enabled: true }));
-    cfg.signature.enabled = true;
-    cfg.qrCode.enabled = true;
-
     prisma.certificateTemplate.findUnique.mockResolvedValue({
       id: 'tpl-1',
       eventId: 'evt-1',
@@ -338,50 +318,127 @@ describe('CertificatesService', () => {
       backgroundMimeType: 'application/pdf',
       backgroundWidth: 842,
       backgroundHeight: 595,
-      signatureBytes: SAMPLE_PNG,
-      signatureMimeType: 'image/png',
-      signatoryName: 'Dr. Maria Santos',
-      signatoryPosition: 'Event Director',
       config: cfg,
     });
+    prisma.attendanceLog.findMany.mockResolvedValue([
+      { checkpointId: 'chk-req-1', scannedAt: new Date() },
+      { checkpointId: 'chk-req-2', scannedAt: new Date() },
+    ]);
 
-    const result = await service.ensureCertificateForTicket('tkt-1');
-    expect(result.issued).toBeTruthy();
-    expect(result.issued?.attendeeName).toBe('Juan Dela Cruz');
-    expect(result.issued?.certificateCode).toMatch(/^CERT-\d{4}-[A-Z0-9]{6}$/);
+    // Attendee 1
+    prisma.ticket.findUnique.mockResolvedValueOnce({
+      id: 'tkt-1',
+      ticketCode: 'TKT-1',
+      eventId: 'evt-1',
+      userId: attendee1.id,
+      firstName: 'Ticket',
+      lastName: 'Fallback',
+      email: attendee1.email,
+      status: TicketStatus.REGISTERED,
+      user: { id: attendee1.id, fullName: attendee1.fullName },
+      event: eventRow,
+    });
+    const res1 = await service.ensureCertificateForTicket('tkt-1');
+    expect(res1.issued?.attendeeName).toBe('Juan Dela Cruz');
+    expect(res1.issued?.certificateCode).toMatch(/^CERT-\d{4}-[A-Z0-9]{6}$/);
 
-    // Verify stored PDF bytes parse cleanly as a real PDF
-    const createCall = prisma.issuedCertificate.create.mock.calls[0][0];
-    const generatedPdf = await PDFDocument.load(createCall.data.pdfBytes);
-    expect(generatedPdf.getPageCount()).toBe(1);
+    const firstPdf = await PDFDocument.load(
+      prisma.issuedCertificate.create.mock.calls[0][0].data.pdfBytes,
+    );
+    expect(firstPdf.getPageCount()).toBe(1);
 
-    // Calling again returns existing certificate without creating a duplicate
+    // Attendee 2 with very long name
+    prisma.ticket.findUnique.mockResolvedValueOnce({
+      id: 'tkt-2',
+      ticketCode: 'TKT-2',
+      eventId: 'evt-1',
+      userId: attendee2.id,
+      firstName: 'Maria',
+      lastName: 'Evangelista',
+      email: attendee2.email,
+      status: TicketStatus.REGISTERED,
+      user: { id: attendee2.id, fullName: attendee2.fullName },
+      event: eventRow,
+    });
+    const res2 = await service.ensureCertificateForTicket('tkt-2');
+    expect(res2.issued?.attendeeName).toBe(
+      'Maria Cristina Evangelista-Villanueva III',
+    );
+    expect(res2.issued?.certificateCode).not.toBe(res1.issued?.certificateCode);
+
+    const secondPdf = await PDFDocument.load(
+      prisma.issuedCertificate.create.mock.calls[1][0].data.pdfBytes,
+    );
+    expect(secondPdf.getPageCount()).toBe(1);
+
+    // Re-running for Attendee 1 returns existing record with same ID and no duplicate creation
     prisma.issuedCertificate.findUnique.mockResolvedValueOnce({
       id: 'cert-row-1',
-      ...createCall.data,
+      ...prisma.issuedCertificate.create.mock.calls[0][0].data,
     });
-    const secondCall = await service.ensureCertificateForTicket('tkt-1');
-    expect(secondCall.reason).toBe('ALREADY_ISSUED');
-    expect(secondCall.issued?.certificateCode).toBe(result.issued?.certificateCode);
-    expect(prisma.issuedCertificate.create).toHaveBeenCalledTimes(1);
+    const repeat = await service.ensureCertificateForTicket('tkt-1');
+    expect(repeat.reason).toBe('ALREADY_ISSUED');
+    expect(repeat.issued?.certificateCode).toBe(res1.issued?.certificateCode);
+    expect(prisma.issuedCertificate.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('supports disabling visible Certificate ID while still persisting a unique certificateCode', async () => {
+    const cfg = createDefaultCertificateConfig();
+    cfg.fields = cfg.fields.map((f) =>
+      f.key === 'certificateId' ? { ...f, enabled: false } : f,
+    );
+
+    prisma.certificateTemplate.findUnique.mockResolvedValue({
+      id: 'tpl-1',
+      eventId: 'evt-1',
+      status: CertificateTemplateStatus.ACTIVE,
+      backgroundBytes: SAMPLE_PNG,
+      backgroundMimeType: 'image/png',
+      backgroundWidth: 1122,
+      backgroundHeight: 794,
+      config: cfg,
+    });
+    prisma.ticket.findUnique.mockResolvedValue({
+      id: 'tkt-1',
+      ticketCode: 'TKT-1',
+      eventId: 'evt-1',
+      userId: attendee1.id,
+      firstName: 'Juan',
+      lastName: 'Dela Cruz',
+      email: attendee1.email,
+      status: TicketStatus.REGISTERED,
+      user: { id: attendee1.id, fullName: attendee1.fullName },
+      event: eventRow,
+    });
+    prisma.attendanceLog.findMany.mockResolvedValue([
+      { checkpointId: 'chk-req-1', scannedAt: new Date() },
+      { checkpointId: 'chk-req-2', scannedAt: new Date() },
+    ]);
+
+    const res = await service.ensureCertificateForTicket('tkt-1');
+    expect(res.issued?.certificateCode).toMatch(/^CERT-\d{4}-[A-Z0-9]{6}$/);
+    const savedBytes =
+      prisma.issuedCertificate.create.mock.calls[0][0].data.pdfBytes;
+    const pdf = await PDFDocument.load(savedBytes);
+    expect(pdf.getPageCount()).toBe(1);
   });
 
   it('blocks another attendee from downloading someone else’s certificate', async () => {
     prisma.issuedCertificate.findUnique.mockResolvedValue({
       id: 'cert-row-1',
       certificateCode: 'CERT-2026-ABC123',
-      userId: attendee.id,
-      attendeeEmail: attendee.email,
+      userId: attendee1.id,
+      attendeeEmail: attendee1.email,
       pdfBytes: Buffer.from('%PDF-1.4'),
-      ticket: { userId: attendee.id, email: attendee.email },
+      ticket: { userId: attendee1.id, email: attendee1.email },
       event: { slug: 'tech-expo-2026', organizerId: 'usr-org', organizers: [] },
     });
 
     await expect(
-      service.downloadCertificatePdf(otherAttendee, 'cert-row-1'),
+      service.downloadCertificatePdf(attendee2, 'cert-row-1'),
     ).rejects.toThrow(ForbiddenException);
 
-    const own = await service.downloadCertificatePdf(attendee, 'cert-row-1');
+    const own = await service.downloadCertificatePdf(attendee1, 'cert-row-1');
     expect(own.fileName).toContain('CERT-2026-ABC123.pdf');
   });
 
@@ -392,8 +449,6 @@ describe('CertificatesService', () => {
       eventName: 'Technology and Innovation Expo 2026',
       eventDateText: 'December 15, 2026',
       issuedAt: new Date('2026-12-15T10:00:00Z'),
-      signatoryName: 'Dr. Maria Santos',
-      signatoryPosition: 'Event Director',
     });
 
     const verified = await service.verifyCertificate('CERT-2026-ABC123');

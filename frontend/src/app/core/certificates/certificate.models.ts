@@ -1,11 +1,4 @@
-export type CertificateFieldKey =
-  | 'attendeeName'
-  | 'eventName'
-  | 'eventDate'
-  | 'dateIssued'
-  | 'certificateId'
-  | 'signatoryName'
-  | 'signatoryPosition';
+export type CertificateFieldKey = 'attendeeName' | 'certificateId';
 
 export type CertificateFontFamily = 'sans' | 'serif' | 'mono';
 
@@ -27,25 +20,8 @@ export interface CertificateFieldConfig {
   align: CertificateTextAlign;
 }
 
-export interface CertificateSignaturePlacement {
-  enabled: boolean;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export interface CertificateQrPlacement {
-  enabled: boolean;
-  x: number;
-  y: number;
-  size: number;
-}
-
 export interface CertificateTemplateConfig {
   fields: CertificateFieldConfig[];
-  signature: CertificateSignaturePlacement;
-  qrCode: CertificateQrPlacement;
 }
 
 export type CertificateConfigurationStatus = 'NOT_CONFIGURED' | 'DRAFT' | 'ACTIVE';
@@ -65,22 +41,12 @@ export interface OrganizerCertificateTemplate {
   backgroundPreviewUrl: string | null;
   backgroundWidth: number | null;
   backgroundHeight: number | null;
-  hasSignature: boolean;
-  signatureFileName: string | null;
-  signatureMimeType: string | null;
-  signatureDataUrl: string | null;
-  signatureWidth: number | null;
-  signatureHeight: number | null;
-  signatoryName: string;
-  signatoryPosition: string;
   config: CertificateTemplateConfig;
   activatedAt: string | null;
   updatedAt: string | null;
 }
 
 export interface UpdateCertificateTemplatePayload {
-  signatoryName?: string;
-  signatoryPosition?: string;
   backgroundPreviewUrl?: string | null;
   config?: CertificateTemplateConfig;
 }
@@ -93,8 +59,6 @@ export interface IssuedCertificateSummary {
   eventDateText: string;
   attendeeName: string;
   issuedAt: string;
-  signatoryName: string | null;
-  signatoryPosition: string | null;
   verificationUrl: string;
 }
 
@@ -129,6 +93,4 @@ export interface CertificateVerificationResult {
   eventName: string;
   eventDateText: string;
   issuedAt: string;
-  signatoryName: string | null;
-  signatoryPosition: string | null;
 }

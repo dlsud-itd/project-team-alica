@@ -117,8 +117,6 @@ describe('EventDetailsComponent', () => {
             eventDateText: 'Sep 24, 2026',
             attendeeName: 'Alex Martin',
             issuedAt: '2026-09-24T12:00:00Z',
-            signatoryName: null,
-            signatoryPosition: null,
             verificationUrl: 'http://localhost:4200/certificates/verify/CERT-2026-ABC123',
           },
           message: 'Your certificate is ready.',

@@ -43,17 +43,6 @@
           <dt>Date Issued</dt>
           <dd>{{ cert.issuedAt | date: 'longDate' }}</dd>
         </div>
-        @if (cert.signatoryName) {
-          <div class="detail-row">
-            <dt>Authorized Signatory</dt>
-            <dd>
-              {{ cert.signatoryName }}
-              @if (cert.signatoryPosition) {
-                <span class="pos-text">({{ cert.signatoryPosition }})</span>
-              }
-            </dd>
-          </div>
-        }
       </dl>
 
       <footer class="verify-footer">

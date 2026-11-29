@@ -45,9 +45,13 @@ export class RegisterComponent {
       next: () => {
         this.router.navigate(['/login'], { queryParams: { registered: true } });
       },
-      error: (err: { error?: { message?: string } }) => {
+      error: (err: { status?: number; error?: { message?: string } }) => {
         this.loading = false;
-        this.errorMsg = err.error?.message ?? 'Registration failed. Try again.';
+        const isNetworkFailure =
+          err?.status === 0 || err?.error?.message === 'Failed to fetch';
+        this.errorMsg = isNetworkFailure
+          ? 'Unable to connect to the backend server. Make sure the backend is running on port 5000.'
+          : (err.error?.message ?? 'Registration failed. Try again.');
       },
     });
   }

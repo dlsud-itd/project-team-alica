@@ -1,11 +1,4 @@
-export type CertificateFieldKey =
-  | 'attendeeName'
-  | 'eventName'
-  | 'eventDate'
-  | 'dateIssued'
-  | 'certificateId'
-  | 'signatoryName'
-  | 'signatoryPosition';
+export type CertificateFieldKey = 'attendeeName' | 'certificateId';
 
 export type CertificateFontFamily = 'sans' | 'serif' | 'mono';
 
@@ -21,7 +14,7 @@ export interface CertificateFieldConfig {
   x: number;
   /** Top edge as percentage of canvas height (0-100). */
   y: number;
-  /** Bounding box width as percentage of canvas width (5-100). */
+  /** Bounding box width as percentage of canvas width (8-100). */
   width: number;
   fontFamily: CertificateFontFamily;
   /** Font size in reference points on a 1000-unit wide canvas. */
@@ -32,26 +25,8 @@ export interface CertificateFieldConfig {
   align: CertificateTextAlign;
 }
 
-export interface CertificateSignaturePlacement {
-  enabled: boolean;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export interface CertificateQrPlacement {
-  enabled: boolean;
-  x: number;
-  y: number;
-  /** Width (and square size) as percentage of canvas width. */
-  size: number;
-}
-
 export interface CertificateTemplateConfig {
   fields: CertificateFieldConfig[];
-  signature: CertificateSignaturePlacement;
-  qrCode: CertificateQrPlacement;
 }
 
 export const ALLOWED_CERTIFICATE_BACKGROUND_MIMES = [
@@ -60,10 +35,7 @@ export const ALLOWED_CERTIFICATE_BACKGROUND_MIMES = [
   'image/jpeg',
 ] as const;
 
-export const ALLOWED_SIGNATURE_MIMES = ['image/png', 'image/jpeg'] as const;
-
 export const MAX_BACKGROUND_BYTES = 8 * 1024 * 1024; // 8MB
-export const MAX_SIGNATURE_BYTES = 4 * 1024 * 1024; // 4MB
 
 export function createDefaultCertificateConfig(): CertificateTemplateConfig {
   return {
@@ -72,11 +44,11 @@ export function createDefaultCertificateConfig(): CertificateTemplateConfig {
         key: 'attendeeName',
         label: 'Attendee Full Name',
         description:
-          "This field will automatically display the attendee's registered full name on their certificate.",
+          "Automatically displays the attendee's registered full name from their Checkpoint account.",
         required: true,
         enabled: true,
         x: 15,
-        y: 42,
+        y: 44,
         width: 70,
         fontFamily: 'serif',
         fontSize: 42,
@@ -85,113 +57,22 @@ export function createDefaultCertificateConfig(): CertificateTemplateConfig {
         align: 'center',
       },
       {
-        key: 'eventName',
-        label: 'Event Name',
-        description: 'This field will automatically display the event name.',
-        required: false,
-        enabled: false,
-        x: 15,
-        y: 55,
-        width: 70,
-        fontFamily: 'sans',
-        fontSize: 20,
-        color: '#1f2937',
-        bold: true,
-        align: 'center',
-      },
-      {
-        key: 'eventDate',
-        label: 'Event Date',
-        description: 'This field will automatically display the event date.',
-        required: false,
-        enabled: false,
-        x: 20,
-        y: 62,
-        width: 60,
-        fontFamily: 'sans',
-        fontSize: 15,
-        color: '#4b5563',
-        bold: false,
-        align: 'center',
-      },
-      {
-        key: 'dateIssued',
-        label: 'Date Issued',
-        description:
-          'This field will automatically display the date the certificate is issued.',
-        required: false,
-        enabled: false,
-        x: 10,
-        y: 83,
-        width: 28,
-        fontFamily: 'sans',
-        fontSize: 13,
-        color: '#4b5563',
-        bold: false,
-        align: 'left',
-      },
-      {
         key: 'certificateId',
         label: 'Certificate ID',
         description:
-          'Displays the unique certificate verification ID assigned to each attendee.',
+          'Automatically generates and displays a unique, persistent certificate verification ID.',
         required: false,
-        enabled: false,
+        enabled: true,
         x: 10,
         y: 88,
         width: 30,
         fontFamily: 'mono',
-        fontSize: 12,
-        color: '#6b7280',
-        bold: false,
-        align: 'left',
-      },
-      {
-        key: 'signatoryName',
-        label: 'Signatory Name',
-        description:
-          'Displays the authorized signatory name configured in Step 2.',
-        required: false,
-        enabled: false,
-        x: 56,
-        y: 78,
-        width: 32,
-        fontFamily: 'sans',
-        fontSize: 16,
-        color: '#1a1a1a',
-        bold: true,
-        align: 'center',
-      },
-      {
-        key: 'signatoryPosition',
-        label: 'Signatory Position',
-        description:
-          'Displays the authorized signatory designation configured in Step 2.',
-        required: false,
-        enabled: false,
-        x: 56,
-        y: 83,
-        width: 32,
-        fontFamily: 'sans',
         fontSize: 13,
         color: '#4b5563',
         bold: false,
-        align: 'center',
+        align: 'left',
       },
     ],
-    signature: {
-      enabled: false,
-      x: 62,
-      y: 66,
-      width: 20,
-      height: 11,
-    },
-    qrCode: {
-      enabled: false,
-      x: 84,
-      y: 78,
-      size: 10,
-    },
   };
 }
 
@@ -225,8 +106,8 @@ function sanitizeAlign(
 }
 
 /**
- * Merges a partial or client-supplied config with the canonical defaults,
- * clamping all bounds and enforcing field invariants.
+ * Normalizes a certificate configuration so ONLY Attendee Full Name and
+ * Certificate ID exist, clamping all coordinates and styling bounds.
  */
 export function normalizeCertificateConfig(
   raw: unknown,
@@ -238,7 +119,11 @@ export function normalizeCertificateConfig(
   const rawFields = Array.isArray(obj.fields) ? obj.fields : [];
   const rawByKey = new Map<string, Record<string, unknown>>();
   for (const item of rawFields) {
-    if (item && typeof item === 'object' && typeof (item as any).key === 'string') {
+    if (
+      item &&
+      typeof item === 'object' &&
+      typeof (item as any).key === 'string'
+    ) {
       rawByKey.set((item as any).key, item as Record<string, unknown>);
     }
   }
@@ -251,9 +136,14 @@ export function normalizeCertificateConfig(
       label: def.label,
       description: def.description,
       required: def.required,
-      enabled:
-        typeof incoming.enabled === 'boolean' ? incoming.enabled : def.enabled,
-      x: clamp(incoming.x, 0, 95, def.x),
+      enabled: def.required
+        ? typeof incoming.enabled === 'boolean'
+          ? incoming.enabled
+          : true
+        : typeof incoming.enabled === 'boolean'
+          ? incoming.enabled
+          : def.enabled,
+      x: clamp(incoming.x, 0, 92, def.x),
       y: clamp(incoming.y, 0, 95, def.y),
       width: clamp(incoming.width, 8, 100, def.width),
       fontFamily: sanitizeFontFamily(incoming.fontFamily, def.fontFamily),
@@ -264,36 +154,7 @@ export function normalizeCertificateConfig(
     };
   });
 
-  const rawSig =
-    obj.signature && typeof obj.signature === 'object'
-      ? (obj.signature as Record<string, unknown>)
-      : {};
-  const signature: CertificateSignaturePlacement = {
-    enabled:
-      typeof rawSig.enabled === 'boolean'
-        ? rawSig.enabled
-        : defaults.signature.enabled,
-    x: clamp(rawSig.x, 0, 95, defaults.signature.x),
-    y: clamp(rawSig.y, 0, 95, defaults.signature.y),
-    width: clamp(rawSig.width, 5, 60, defaults.signature.width),
-    height: clamp(rawSig.height, 3, 45, defaults.signature.height),
-  };
-
-  const rawQr =
-    obj.qrCode && typeof obj.qrCode === 'object'
-      ? (obj.qrCode as Record<string, unknown>)
-      : {};
-  const qrCode: CertificateQrPlacement = {
-    enabled:
-      typeof rawQr.enabled === 'boolean'
-        ? rawQr.enabled
-        : defaults.qrCode.enabled,
-    x: clamp(rawQr.x, 0, 95, defaults.qrCode.x),
-    y: clamp(rawQr.y, 0, 95, defaults.qrCode.y),
-    size: clamp(rawQr.size, 4, 35, defaults.qrCode.size),
-  };
-
-  return { fields, signature, qrCode };
+  return { fields };
 }
 
 export function formatEventDateRange(startDate: Date, endDate: Date): string {
@@ -312,12 +173,4 @@ export function formatEventDateRange(startDate: Date, endDate: Date): string {
     return fmt.format(startDate);
   }
   return `${fmt.format(startDate)} – ${fmt.format(endDate)}`;
-}
-
-export function formatIssuedDate(date: Date): string {
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  }).format(date);
 }

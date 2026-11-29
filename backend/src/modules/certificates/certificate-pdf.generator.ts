@@ -1,5 +1,4 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage } from 'pdf-lib';
-import QRCode from 'qrcode';
 import type {
   CertificateFieldConfig,
   CertificateFieldKey,
@@ -12,11 +11,8 @@ export interface GenerateCertificatePdfInput {
   backgroundMimeType: string;
   backgroundWidth?: number | null;
   backgroundHeight?: number | null;
-  signatureBytes?: Uint8Array | null;
-  signatureMimeType?: string | null;
   config: CertificateTemplateConfig;
   values: Record<CertificateFieldKey, string>;
-  verificationUrl?: string;
 }
 
 function hexToRgb(hex: string) {
@@ -34,7 +30,7 @@ function hexToRgb(hex: string) {
 /**
  * Standard PDF Type1 fonts only support WinAnsi encoding.
  * Replace characters that WinAnsi cannot encode so certificate generation never fails
- * on special Unicode punctuation or unsupported glyphs.
+ * on special Unicode punctuation or diacritics.
  */
 function toWinAnsiSafeText(input: string, font: PDFFont): string {
   const normalized = input.normalize('NFC');
@@ -60,6 +56,27 @@ function toWinAnsiSafeText(input: string, font: PDFFont): string {
   return safe.trim();
 }
 
+function splitLongWord(
+  word: string,
+  font: PDFFont,
+  fontSize: number,
+  maxWidth: number,
+): string[] {
+  const parts: string[] = [];
+  let chunk = '';
+  for (const ch of word) {
+    const candidate = chunk + ch;
+    if (chunk && font.widthOfTextAtSize(candidate, fontSize) > maxWidth) {
+      parts.push(chunk);
+      chunk = ch;
+    } else {
+      chunk = candidate;
+    }
+  }
+  if (chunk) parts.push(chunk);
+  return parts;
+}
+
 function wrapTextToWidth(
   text: string,
   font: PDFFont,
@@ -69,18 +86,29 @@ function wrapTextToWidth(
   const words = text.split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
   const lines: string[] = [];
-  let current = words[0];
+  let current = '';
 
-  for (let i = 1; i < words.length; i++) {
-    const candidate = `${current} ${words[i]}`;
+  for (const word of words) {
+    if (font.widthOfTextAtSize(word, fontSize) > maxWidth) {
+      if (current) {
+        lines.push(current);
+        current = '';
+      }
+      const chunks = splitLongWord(word, font, fontSize, maxWidth);
+      lines.push(...chunks.slice(0, -1));
+      current = chunks[chunks.length - 1] ?? '';
+      continue;
+    }
+
+    const candidate = current ? `${current} ${word}` : word;
     if (font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) {
       current = candidate;
     } else {
-      lines.push(current);
-      current = words[i];
+      if (current) lines.push(current);
+      current = word;
     }
   }
-  lines.push(current);
+  if (current) lines.push(current);
   return lines;
 }
 
@@ -140,74 +168,12 @@ export async function generateCertificatePdf(
     'mono-bold': await pdfDoc.embedFont(StandardFonts.CourierBold),
   };
 
-  // Draw enabled dynamic text fields
   for (const field of input.config.fields) {
     if (!field.enabled) continue;
     const rawValue = input.values[field.key]?.trim();
     if (!rawValue) continue;
 
     drawDynamicField(page, field, rawValue, fonts, pageWidth, pageHeight);
-  }
-
-  // Draw uploaded signature if enabled
-  if (
-    input.config.signature.enabled &&
-    input.signatureBytes &&
-    input.signatureBytes.length > 0 &&
-    input.signatureMimeType
-  ) {
-    const sigImg =
-      input.signatureMimeType === 'image/png'
-        ? await pdfDoc.embedPng(input.signatureBytes)
-        : await pdfDoc.embedJpg(input.signatureBytes);
-
-    const boxX = (input.config.signature.x / 100) * pageWidth;
-    const boxW = (input.config.signature.width / 100) * pageWidth;
-    const boxH = (input.config.signature.height / 100) * pageHeight;
-    const boxTopFromTop = (input.config.signature.y / 100) * pageHeight;
-    const boxBottomFromBottom = pageHeight - boxTopFromTop - boxH;
-
-    // Contain-fit preserving aspect ratio
-    const imgRatio = sigImg.width / Math.max(1, sigImg.height);
-    const boxRatio = boxW / Math.max(1, boxH);
-    let drawW = boxW;
-    let drawH = boxH;
-    if (imgRatio > boxRatio) {
-      drawH = boxW / imgRatio;
-    } else {
-      drawW = boxH * imgRatio;
-    }
-    const drawX = boxX + (boxW - drawW) / 2;
-    const drawY = boxBottomFromBottom + (boxH - drawH) / 2;
-
-    page.drawImage(sigImg, {
-      x: drawX,
-      y: drawY,
-      width: drawW,
-      height: drawH,
-    });
-  }
-
-  // Draw verification QR code if enabled
-  if (input.config.qrCode.enabled && input.verificationUrl) {
-    const qrBuffer = await QRCode.toBuffer(input.verificationUrl, {
-      type: 'png',
-      width: 320,
-      margin: 1,
-      errorCorrectionLevel: 'M',
-    });
-    const qrImg = await pdfDoc.embedPng(qrBuffer);
-    const qrSize = (input.config.qrCode.size / 100) * pageWidth;
-    const qrX = (input.config.qrCode.x / 100) * pageWidth;
-    const qrTopFromTop = (input.config.qrCode.y / 100) * pageHeight;
-    const qrY = pageHeight - qrTopFromTop - qrSize;
-
-    page.drawImage(qrImg, {
-      x: qrX,
-      y: qrY,
-      width: qrSize,
-      height: qrSize,
-    });
   }
 
   return pdfDoc.save();
@@ -226,12 +192,29 @@ function drawDynamicField(
   if (!safeText) return;
 
   const boxX = (field.x / 100) * pageWidth;
-  const boxW = Math.max(20, (field.width / 100) * pageWidth);
-  const fontSize = Math.max(6, (field.fontSize / 1000) * pageWidth);
+  const maxBoxWidth = Math.max(24, pageWidth - boxX - 8);
+  const boxW = Math.min(
+    maxBoxWidth,
+    Math.max(24, (field.width / 100) * pageWidth),
+  );
+  let fontSize = Math.max(6, (field.fontSize / 1000) * pageWidth);
   const boxTopFromTop = (field.y / 100) * pageHeight;
-  const lineHeight = fontSize * 1.2;
   const color = hexToRgb(field.color);
 
+  // Gracefully auto-fit long attendee names on a single line down to 65% of configured size
+  // before falling back to clean multi-line wrapping so names never overflow or clip.
+  const singleLineWidth = font.widthOfTextAtSize(safeText, fontSize);
+  if (field.key === 'attendeeName' && singleLineWidth > boxW) {
+    const fitted = (boxW / singleLineWidth) * fontSize;
+    const minFitted = Math.max(8, fontSize * 0.65);
+    if (fitted >= minFitted) {
+      fontSize = fitted;
+    } else {
+      fontSize = minFitted;
+    }
+  }
+
+  const lineHeight = fontSize * 1.2;
   const lines = wrapTextToWidth(safeText, font, fontSize, boxW);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -242,9 +225,11 @@ function drawDynamicField(
     } else if (field.align === 'right') {
       drawX = boxX + boxW - lineWidth;
     }
-    const baselineY = pageHeight - boxTopFromTop - fontSize * 0.92 - i * lineHeight;
+    const baselineY =
+      pageHeight - boxTopFromTop - fontSize * 0.92 - i * lineHeight;
+    if (baselineY < 6) break;
     page.drawText(line, {
-      x: drawX,
+      x: Math.max(4, drawX),
       y: baselineY,
       size: fontSize,
       font,

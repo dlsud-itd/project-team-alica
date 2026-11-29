@@ -28,7 +28,7 @@ import {
   type UpdateCertificateTemplateDto,
   type UploadedFilePayload,
 } from './certificates.service.js';
-import { MAX_BACKGROUND_BYTES, MAX_SIGNATURE_BYTES } from './certificates.types.js';
+import { MAX_BACKGROUND_BYTES } from './certificates.types.js';
 
 @Controller()
 export class CertificatesController {
@@ -87,7 +87,11 @@ export class CertificatesController {
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(
     FileInterceptor('file', {
-      limits: { fileSize: MAX_BACKGROUND_BYTES, files: 1 },
+      limits: {
+        fileSize: MAX_BACKGROUND_BYTES,
+        fieldSize: 10 * 1024 * 1024,
+        files: 1,
+      },
     }),
   )
   async uploadBackground(
@@ -118,42 +122,6 @@ export class CertificatesController {
     @Param('eventId') eventId: string,
   ): Promise<{ success: boolean; data: OrganizerCertificateTemplateDto }> {
     const data = await this.certificatesService.removeBackground(user, eventId);
-    return { success: true, data };
-  }
-
-  @Post('events/:eventId/certificate-template/signature')
-  @UseGuards(JwtAuthGuard)
-  @UseInterceptors(
-    FileInterceptor('file', {
-      limits: { fileSize: MAX_SIGNATURE_BYTES, files: 1 },
-    }),
-  )
-  async uploadSignature(
-    @CurrentUser() user: UserSummaryDto,
-    @Param('eventId') eventId: string,
-    @UploadedFile() file: UploadedFilePayload | undefined,
-    @Body('width') width?: string,
-    @Body('height') height?: string,
-  ): Promise<{ success: boolean; data: OrganizerCertificateTemplateDto }> {
-    const data = await this.certificatesService.uploadSignature(
-      user,
-      eventId,
-      file,
-      {
-        width: width ? Number(width) : undefined,
-        height: height ? Number(height) : undefined,
-      },
-    );
-    return { success: true, data };
-  }
-
-  @Delete('events/:eventId/certificate-template/signature')
-  @UseGuards(JwtAuthGuard)
-  async removeSignature(
-    @CurrentUser() user: UserSummaryDto,
-    @Param('eventId') eventId: string,
-  ): Promise<{ success: boolean; data: OrganizerCertificateTemplateDto }> {
-    const data = await this.certificatesService.removeSignature(user, eventId);
     return { success: true, data };
   }
 
@@ -208,16 +176,12 @@ export class CertificatesController {
   async downloadSamplePreviewPdf(
     @CurrentUser() user: UserSummaryDto,
     @Param('eventId') eventId: string,
-    @Headers('origin') origin: string | undefined,
-    @Headers('referer') referer: string | undefined,
     @Res() res: Response,
   ): Promise<void> {
-    const originBaseUrl = this.extractOrigin(origin, referer);
     const { bytes, fileName } =
       await this.certificatesService.generateSamplePreviewPdfForOrganizer(
         user,
         eventId,
-        originBaseUrl,
       );
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(

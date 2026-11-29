@@ -11,7 +11,6 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import QRCode from 'qrcode';
 import { Subscription, firstValueFrom } from 'rxjs';
 import {
   CertificateConfigurationStatus,
@@ -25,22 +24,17 @@ import {
 import { CertificateService } from '../../../core/certificates/certificate.service';
 import { renderPdfFirstPageToImage } from '../../../core/certificates/pdf-preview.util';
 
-type WizardStep = 1 | 2 | 3 | 4 | 5;
-type SelectedCanvasItem =
-  | { kind: 'field'; key: CertificateFieldKey }
-  | { kind: 'signature' }
-  | { kind: 'qrCode' };
+export type WizardStep = 1 | 2 | 3 | 4;
 
 interface DragState {
   mode: 'move' | 'resize';
-  target: SelectedCanvasItem;
+  key: CertificateFieldKey;
   startClientX: number;
   startClientY: number;
   canvasRect: DOMRect;
   initialX: number;
   initialY: number;
   initialW: number;
-  initialH: number;
 }
 
 function cloneConfig(cfg: CertificateTemplateConfig): CertificateTemplateConfig {
@@ -67,39 +61,38 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
   readonly currentStep = signal<WizardStep>(1);
   readonly template = signal<OrganizerCertificateTemplate | null>(null);
   readonly config = signal<CertificateTemplateConfig | null>(null);
-  readonly signatoryName = signal('');
-  readonly signatoryPosition = signal('');
 
   // Upload & saving states
   readonly uploadingBackground = signal(false);
   readonly backgroundError = signal('');
   readonly dragOverBackground = signal(false);
 
-  readonly uploadingSignature = signal(false);
-  readonly signatureError = signal('');
-  readonly dragOverSignature = signal(false);
-
   readonly saving = signal(false);
   readonly activating = signal(false);
   readonly downloadingSamplePdf = signal(false);
 
+  // Preview resolution & fallback states
+  readonly localPreviewUrl = signal<string | null>(null);
+  readonly blobFallbackUrl = signal<string | null>(null);
+  readonly previewLoading = signal(false);
+  readonly previewReady = signal(false);
+  readonly previewError = signal('');
+
   // Canvas & Editor interaction state
-  readonly selectedItem = signal<SelectedCanvasItem>({
-    kind: 'field',
-    key: 'attendeeName',
-  });
+  readonly selectedFieldKey = signal<CertificateFieldKey>('attendeeName');
   readonly showAdvancedPositioning = signal(false);
   readonly undoStack = signal<CertificateTemplateConfig[]>([]);
   readonly editorCanvasWidth = signal(720);
   readonly previewCanvasWidth = signal(720);
-  readonly sampleQrDataUrl = signal<string>('');
-  readonly pdfPreviewLoading = signal(false);
+  readonly previewLongName = signal(false);
 
   private routeSub?: Subscription;
   private resizeObserver?: ResizeObserver;
   private editorCanvasEl?: ElementRef<HTMLDivElement>;
   private previewCanvasEl?: ElementRef<HTMLDivElement>;
   private activeDrag: DragState | null = null;
+  private ownedObjectUrls = new Set<string>();
+  private fallbackAttemptedForUrl = new Set<string>();
 
   @ViewChild('editorCanvas')
   set editorCanvasRef(el: ElementRef<HTMLDivElement> | undefined) {
@@ -139,10 +132,14 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
   readonly backgroundImageSrc = computed(() => {
     const t = this.template();
     if (!t || !t.hasBackground) return null;
+
+    const local = this.localPreviewUrl();
+    if (local) return local;
+
     if (t.backgroundMimeType === 'application/pdf') {
-      return t.backgroundPreviewUrl;
+      return t.backgroundPreviewUrl || this.blobFallbackUrl();
     }
-    return t.backgroundDataUrl;
+    return t.backgroundDataUrl || t.backgroundPreviewUrl || this.blobFallbackUrl();
   });
 
   readonly aspectRatioCss = computed(() => {
@@ -164,41 +161,40 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
     () => this.config()?.fields.find((f) => f.key === 'attendeeName') ?? null,
   );
 
+  readonly certificateIdField = computed(
+    () => this.config()?.fields.find((f) => f.key === 'certificateId') ?? null,
+  );
+
+  readonly selectedField = computed<CertificateFieldConfig | null>(
+    () => this.config()?.fields.find((f) => f.key === this.selectedFieldKey()) ?? null,
+  );
+
   readonly validationErrors = computed<string[]>(() => {
     const errors: string[] = [];
     const t = this.template();
-    const cfg = this.config();
+    const attendee = this.attendeeField();
     if (!t?.hasBackground) {
-      errors.push('Upload a valid certificate background (PDF, PNG, or JPG) in Step 1.');
+      errors.push('Upload a valid complete certificate template (PDF, PNG, or JPG) first.');
     }
-    const attendee = cfg?.fields.find((f) => f.key === 'attendeeName');
     if (!attendee || !attendee.enabled) {
-      errors.push('Enable and position the Attendee Full Name field in Step 3.');
+      errors.push('Ensure the Attendee Full Name field is positioned on the certificate.');
     }
     return errors;
   });
 
   readonly canActivate = computed(() => this.validationErrors().length === 0);
 
-  readonly selectedField = computed<CertificateFieldConfig | null>(() => {
-    const sel = this.selectedItem();
-    if (sel.kind !== 'field') return null;
-    return this.config()?.fields.find((f) => f.key === sel.key) ?? null;
-  });
-
-  readonly steps = [
-    { step: 1 as WizardStep, title: 'Background' },
-    { step: 2 as WizardStep, title: 'Signatory' },
-    { step: 3 as WizardStep, title: 'Customize Fields' },
-    { step: 4 as WizardStep, title: 'Preview' },
-    { step: 5 as WizardStep, title: 'Save & Activate' },
+  readonly steps: Array<{ step: WizardStep; title: string }> = [
+    { step: 1, title: 'Background' },
+    { step: 2, title: 'Customize Fields' },
+    { step: 3, title: 'Preview' },
+    { step: 4, title: 'Save & Activate' },
   ];
 
   private readonly boundPointerMove = (e: PointerEvent) => this.onGlobalPointerMove(e);
   private readonly boundPointerUp = () => this.onGlobalPointerUp();
 
   ngOnInit(): void {
-    this.generateSampleQr();
     const parent = this.route.parent;
     if (parent) {
       this.routeSub = parent.paramMap.subscribe((params) => {
@@ -222,20 +218,38 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
     this.resizeObserver?.disconnect();
     window.removeEventListener('pointermove', this.boundPointerMove);
     window.removeEventListener('pointerup', this.boundPointerUp);
+    this.revokeAllOwnedUrls();
   }
 
-  private async generateSampleQr(): Promise<void> {
-    try {
-      const url = `${window.location.origin}/certificates/verify/CERT-2026-00001`;
-      const dataUrl = await QRCode.toDataURL(url, {
-        width: 240,
-        margin: 1,
-        errorCorrectionLevel: 'M',
-      });
-      this.sampleQrDataUrl.set(dataUrl);
-    } catch {
-      this.sampleQrDataUrl.set('');
+  private registerOwnedUrl(url: string): string {
+    if (url.startsWith('blob:')) {
+      this.ownedObjectUrls.add(url);
     }
+    return url;
+  }
+
+  private revokeUrl(url: string | null): void {
+    if (url && url.startsWith('blob:') && this.ownedObjectUrls.has(url)) {
+      URL.revokeObjectURL(url);
+      this.ownedObjectUrls.delete(url);
+    }
+  }
+
+  private revokeAllOwnedUrls(): void {
+    for (const url of this.ownedObjectUrls) {
+      URL.revokeObjectURL(url);
+    }
+    this.ownedObjectUrls.clear();
+  }
+
+  private clearPreviewUrls(): void {
+    this.revokeUrl(this.localPreviewUrl());
+    this.revokeUrl(this.blobFallbackUrl());
+    this.localPreviewUrl.set(null);
+    this.blobFallbackUrl.set(null);
+    this.previewReady.set(false);
+    this.previewError.set('');
+    this.fallbackAttemptedForUrl.clear();
   }
 
   private observeCanvases(): void {
@@ -272,15 +286,14 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
     this.loadError.set('');
     this.certificateService.getTemplate(eventId).subscribe({
       next: async (data) => {
-        this.applyTemplateResponse(data);
-        this.loading.set(false);
-        if (
-          data.hasBackground &&
-          data.backgroundMimeType === 'application/pdf' &&
-          !data.backgroundPreviewUrl
-        ) {
-          await this.hydratePdfPreview(eventId);
+        this.clearPreviewUrls();
+        this.applyTemplateResponse(data, true);
+        if (data.hasBackground && this.currentStep() === 1) {
+          this.currentStep.set(2);
+          setTimeout(() => this.observeCanvases(), 0);
         }
+        this.loading.set(false);
+        await this.ensurePreviewAvailable(eventId, data);
       },
       error: (err: { error?: { message?: string } }) => {
         this.loading.set(false);
@@ -291,43 +304,127 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
     });
   }
 
-  private applyTemplateResponse(data: OrganizerCertificateTemplate): void {
+  private applyTemplateResponse(
+    data: OrganizerCertificateTemplate,
+    resetConfig = true,
+  ): void {
     this.template.set(data);
-    this.config.set(cloneConfig(data.config));
-    this.signatoryName.set(data.signatoryName || '');
-    this.signatoryPosition.set(data.signatoryPosition || '');
-    this.undoStack.set([]);
+    if (resetConfig || !this.config()) {
+      this.config.set(cloneConfig(data.config));
+      this.undoStack.set([]);
+    }
   }
 
-  private async hydratePdfPreview(eventId: string): Promise<void> {
-    this.pdfPreviewLoading.set(true);
+  async ensurePreviewAvailable(
+    eventId = this.eventId(),
+    data = this.template(),
+  ): Promise<void> {
+    if (!data?.hasBackground) {
+      this.previewLoading.set(false);
+      this.previewReady.set(false);
+      this.previewError.set('');
+      return;
+    }
+
+    if (this.backgroundImageSrc()) {
+      this.previewError.set('');
+      return;
+    }
+
+    await this.fetchPreviewFromBackend(eventId);
+  }
+
+  async retryPreviewLoad(): Promise<void> {
+    const id = this.eventId();
+    if (!id) return;
+    this.previewError.set('');
+    this.previewReady.set(false);
+    this.fallbackAttemptedForUrl.clear();
+    await this.fetchPreviewFromBackend(id);
+  }
+
+  private async fetchPreviewFromBackend(eventId: string): Promise<void> {
+    if (!eventId || this.previewLoading()) return;
+    this.previewLoading.set(true);
+    this.previewError.set('');
     try {
       const blob = await firstValueFrom(
         this.certificateService.getTemplateBackgroundBlob(eventId),
       );
-      const buffer = await blob.arrayBuffer();
-      const rendered = await renderPdfFirstPageToImage(buffer);
-      this.template.update((prev) =>
-        prev
-          ? {
-              ...prev,
-              backgroundPreviewUrl: rendered.dataUrl,
-              backgroundWidth: prev.backgroundWidth || rendered.width,
-              backgroundHeight: prev.backgroundHeight || rendered.height,
-            }
-          : prev,
-      );
+      if (!blob || blob.size === 0) {
+        throw new Error('Uploaded certificate template file is empty.');
+      }
+
+      const tpl = this.template();
+      const isPdf =
+        tpl?.backgroundMimeType === 'application/pdf' ||
+        blob.type === 'application/pdf';
+
+      if (isPdf) {
+        const buffer = await blob.arrayBuffer();
+        const rendered = await renderPdfFirstPageToImage(buffer);
+        this.revokeUrl(this.blobFallbackUrl());
+        this.blobFallbackUrl.set(rendered.dataUrl);
+        this.template.update((prev) =>
+          prev
+            ? {
+                ...prev,
+                backgroundPreviewUrl: rendered.dataUrl,
+                backgroundWidth: prev.backgroundWidth || rendered.width,
+                backgroundHeight: prev.backgroundHeight || rendered.height,
+              }
+            : prev,
+        );
+      } else {
+        const objectUrl = this.registerOwnedUrl(URL.createObjectURL(blob));
+        this.revokeUrl(this.blobFallbackUrl());
+        this.blobFallbackUrl.set(objectUrl);
+      }
+      this.previewReady.set(true);
     } catch {
-      // Non-fatal: preview message explains PDF will still generate
+      this.previewReady.set(false);
+      this.previewError.set(
+        'Could not load the uploaded certificate template preview. Click Retry to load it again, or re-upload your template in Step 1.',
+      );
     } finally {
-      this.pdfPreviewLoading.set(false);
+      this.previewLoading.set(false);
     }
+  }
+
+  onPreviewImageLoad(): void {
+    this.previewLoading.set(false);
+    this.previewError.set('');
+    this.previewReady.set(true);
+    setTimeout(() => this.observeCanvases(), 0);
+  }
+
+  onPreviewImageError(): void {
+    const currentSrc = this.backgroundImageSrc();
+    if (
+      currentSrc &&
+      !this.fallbackAttemptedForUrl.has(currentSrc) &&
+      this.template()?.hasBackground
+    ) {
+      this.fallbackAttemptedForUrl.add(currentSrc);
+      if (this.localPreviewUrl() === currentSrc) {
+        this.revokeUrl(this.localPreviewUrl());
+        this.localPreviewUrl.set(null);
+      }
+      void this.fetchPreviewFromBackend(this.eventId());
+      return;
+    }
+
+    this.previewLoading.set(false);
+    this.previewReady.set(false);
+    this.previewError.set(
+      'Unable to display the uploaded certificate template preview. Click Retry or upload a new file in Step 1.',
+    );
   }
 
   goToStep(step: WizardStep): void {
     if (step > 1 && !this.template()?.hasBackground) {
       this.backgroundError.set(
-        'Please upload a certificate background first before continuing.',
+        'Please upload your complete certificate template first before continuing.',
       );
       this.currentStep.set(1);
       return;
@@ -335,6 +432,9 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
     this.actionError.set('');
     this.actionSuccess.set('');
     this.currentStep.set(step);
+    if (step >= 2) {
+      void this.ensurePreviewAvailable();
+    }
     setTimeout(() => this.observeCanvases(), 0);
   }
 
@@ -343,7 +443,7 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
     return Boolean(this.template()?.hasBackground);
   }
 
-  // ---- Step 1: Background Upload ----
+  // ---- Step 1: Complete Certificate Template Upload ----
 
   onBackgroundDragOver(event: DragEvent): void {
     event.preventDefault();
@@ -389,21 +489,28 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
 
     if (!isPdf && !isPng && !isJpg) {
       this.backgroundError.set(
-        'Unsupported file type. Please upload a PDF, PNG, or JPG/JPEG certificate design.',
+        'Unsupported file type. Please upload a PDF, PNG, or JPG/JPEG certificate template.',
       );
       return;
     }
 
     if (file.size > 8 * 1024 * 1024) {
       this.backgroundError.set(
-        'File is too large. Please upload a certificate design that is 8MB or smaller.',
+        'File is too large. Please upload a certificate template that is 8MB or smaller.',
       );
       return;
     }
 
     this.uploadingBackground.set(true);
+    this.previewLoading.set(true);
+    this.previewError.set('');
+    this.previewReady.set(false);
+    this.fallbackAttemptedForUrl.clear();
+
     try {
       let meta: { previewDataUrl?: string; width?: number; height?: number } = {};
+      let localUrl: string;
+
       if (isPdf) {
         try {
           const rendered = await renderPdfFirstPageToImage(file);
@@ -412,9 +519,11 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
             width: rendered.width,
             height: rendered.height,
           };
+          localUrl = rendered.dataUrl;
         } catch {
+          this.previewLoading.set(false);
           this.backgroundError.set(
-            'Could not read the selected PDF file. Please verify it is a valid, unencrypted PDF.',
+            'Could not render the selected PDF file. Please verify it is a valid, unencrypted PDF.',
           );
           this.uploadingBackground.set(false);
           return;
@@ -422,17 +531,29 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
       } else {
         const dims = await this.readImageDimensions(file);
         meta = { width: dims.width, height: dims.height };
+        localUrl = await this.readFileAsDataUrl(file);
       }
+
+      this.revokeUrl(this.localPreviewUrl());
+      this.revokeUrl(this.blobFallbackUrl());
+      this.blobFallbackUrl.set(null);
+      this.localPreviewUrl.set(localUrl);
+      this.previewReady.set(true);
 
       const updated = await firstValueFrom(
         this.certificateService.uploadBackground(this.eventId(), file, meta),
       );
-      this.applyTemplateResponse(updated);
-      this.actionSuccess.set('Certificate background uploaded.');
+      this.applyTemplateResponse(updated, false);
+      this.previewLoading.set(false);
+      this.actionSuccess.set(
+        'Certificate template uploaded! Click Continue to Step 2: Customize Fields to position Attendee Full Name and Certificate ID.',
+      );
+      setTimeout(() => this.observeCanvases(), 0);
     } catch (err: any) {
+      this.previewLoading.set(false);
       this.backgroundError.set(
         err?.error?.message ||
-          'Failed to upload certificate background. Please try again.',
+          'Failed to upload certificate template. Please try again.',
       );
     } finally {
       this.uploadingBackground.set(false);
@@ -445,15 +566,31 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
     this.certificateService.removeBackground(this.eventId()).subscribe({
       next: (updated) => {
         this.uploadingBackground.set(false);
-        this.applyTemplateResponse(updated);
+        this.clearPreviewUrls();
+        this.applyTemplateResponse(updated, true);
         this.currentStep.set(1);
       },
       error: (err: { error?: { message?: string } }) => {
         this.uploadingBackground.set(false);
         this.backgroundError.set(
-          err.error?.message || 'Could not remove background.',
+          err.error?.message || 'Could not remove certificate template.',
         );
       },
+    });
+  }
+
+  private readFileAsDataUrl(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          resolve(reader.result);
+        } else {
+          reject(new Error('Could not read file contents.'));
+        }
+      };
+      reader.onerror = () => reject(new Error('Could not read file contents.'));
+      reader.readAsDataURL(file);
     });
   }
 
@@ -477,150 +614,22 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
     });
   }
 
-  // ---- Step 2: Signature & Signatory Details ----
-
-  onSignatureDragOver(event: DragEvent): void {
-    event.preventDefault();
-    this.dragOverSignature.set(true);
-  }
-
-  onSignatureDragLeave(event: DragEvent): void {
-    event.preventDefault();
-    this.dragOverSignature.set(false);
-  }
-
-  onSignatureDrop(event: DragEvent): void {
-    event.preventDefault();
-    this.dragOverSignature.set(false);
-    const file = event.dataTransfer?.files?.[0];
-    if (file) {
-      void this.handleSignatureFile(file);
-    }
-  }
-
-  onSignatureFileSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (file) {
-      void this.handleSignatureFile(file);
-    }
-  }
-
-  async handleSignatureFile(file: File): Promise<void> {
-    this.signatureError.set('');
-    this.actionError.set('');
-
-    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-    const isPng = file.type === 'image/png' || ext === 'png';
-    const isJpg =
-      file.type === 'image/jpeg' ||
-      file.type === 'image/jpg' ||
-      ext === 'jpg' ||
-      ext === 'jpeg';
-
-    if (!isPng && !isJpg) {
-      this.signatureError.set(
-        'Unsupported signature format. Please upload a PNG (transparent recommended) or JPG/JPEG image.',
-      );
-      return;
-    }
-    if (file.size > 4 * 1024 * 1024) {
-      this.signatureError.set('Signature image must be 4MB or smaller.');
-      return;
-    }
-
-    this.uploadingSignature.set(true);
-    try {
-      const dims = await this.readImageDimensions(file);
-      const updated = await firstValueFrom(
-        this.certificateService.uploadSignature(this.eventId(), file, dims),
-      );
-      // Preserve unsaved signatory text edits & field layout while updating signature bytes
-      const currentCfg = this.config();
-      const merged = cloneConfig(currentCfg ?? updated.config);
-      merged.signature.enabled = true;
-      this.template.set(updated);
-      this.config.set(merged);
-      this.selectedItem.set({ kind: 'signature' });
-    } catch (err: any) {
-      this.signatureError.set(
-        err?.error?.message || 'Failed to upload signature image.',
-      );
-    } finally {
-      this.uploadingSignature.set(false);
-    }
-  }
-
-  removeSignature(): void {
-    this.signatureError.set('');
-    this.uploadingSignature.set(true);
-    this.certificateService.removeSignature(this.eventId()).subscribe({
-      next: (updated) => {
-        this.uploadingSignature.set(false);
-        const currentCfg = this.config();
-        const merged = cloneConfig(currentCfg ?? updated.config);
-        merged.signature.enabled = false;
-        this.template.set(updated);
-        this.config.set(merged);
-        if (this.selectedItem().kind === 'signature') {
-          this.selectedItem.set({ kind: 'field', key: 'attendeeName' });
-        }
-      },
-      error: (err: { error?: { message?: string } }) => {
-        this.uploadingSignature.set(false);
-        this.signatureError.set(
-          err.error?.message || 'Could not remove signature.',
-        );
-      },
-    });
-  }
-
-  isFieldEnabled(key: CertificateFieldKey): boolean {
-    return Boolean(this.config()?.fields.find((f) => f.key === key)?.enabled);
-  }
+  // ---- Step 2: Interactive Editor (Only Attendee Full Name & Certificate ID) ----
 
   toggleFieldEnabled(key: CertificateFieldKey, enabled: boolean): void {
     const cfg = this.config();
     if (!cfg) return;
     const target = cfg.fields.find((f) => f.key === key);
-    if (!target) return;
-    if (target.required && !enabled) return;
+    if (!target || (target.required && !enabled)) return;
 
     this.pushUndoState();
     this.updateField(key, { enabled });
     if (enabled) {
-      this.selectedItem.set({ kind: 'field', key });
+      this.selectedFieldKey.set(key);
+    } else if (this.selectedFieldKey() === key) {
+      this.selectedFieldKey.set('attendeeName');
     }
   }
-
-  toggleSignatureEnabled(enabled: boolean): void {
-    const cfg = this.config();
-    if (!cfg || !this.template()?.hasSignature) return;
-    this.pushUndoState();
-    this.config.set({
-      ...cfg,
-      signature: { ...cfg.signature, enabled },
-    });
-    if (enabled) {
-      this.selectedItem.set({ kind: 'signature' });
-    }
-  }
-
-  toggleQrEnabled(enabled: boolean): void {
-    const cfg = this.config();
-    if (!cfg) return;
-    this.pushUndoState();
-    this.config.set({
-      ...cfg,
-      qrCode: { ...cfg.qrCode, enabled },
-    });
-    if (enabled) {
-      this.selectedItem.set({ kind: 'qrCode' });
-    }
-  }
-
-  // ---- Step 3: Interactive Editor & Styling ----
 
   private pushUndoState(): void {
     const cfg = this.config();
@@ -641,21 +650,14 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
     if (!cfg) return;
     this.pushUndoState();
     const defaults: Record<CertificateFieldKey, { x: number; y: number; width: number }> = {
-      attendeeName: { x: 15, y: 42, width: 70 },
-      eventName: { x: 15, y: 55, width: 70 },
-      eventDate: { x: 20, y: 62, width: 60 },
-      dateIssued: { x: 10, y: 83, width: 28 },
+      attendeeName: { x: 15, y: 44, width: 70 },
       certificateId: { x: 10, y: 88, width: 30 },
-      signatoryName: { x: 56, y: 78, width: 32 },
-      signatoryPosition: { x: 56, y: 83, width: 32 },
     };
     this.config.set({
       fields: cfg.fields.map((f) => ({
         ...f,
         ...defaults[f.key],
       })),
-      signature: { ...cfg.signature, x: 62, y: 66, width: 20, height: 11 },
-      qrCode: { ...cfg.qrCode, x: 84, y: 78, size: 10 },
     });
   }
 
@@ -673,94 +675,34 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
     });
   }
 
-  updateSignaturePlacement(
-    patch: Partial<CertificateTemplateConfig['signature']>,
-    recordUndo = false,
-  ): void {
-    const cfg = this.config();
-    if (!cfg) return;
-    if (recordUndo) this.pushUndoState();
-    this.config.set({
-      ...cfg,
-      signature: { ...cfg.signature, ...patch },
-    });
-  }
-
-  updateQrPlacement(
-    patch: Partial<CertificateTemplateConfig['qrCode']>,
-    recordUndo = false,
-  ): void {
-    const cfg = this.config();
-    if (!cfg) return;
-    if (recordUndo) this.pushUndoState();
-    this.config.set({
-      ...cfg,
-      qrCode: { ...cfg.qrCode, ...patch },
-    });
-  }
-
-  isSelectedField(key: CertificateFieldKey): boolean {
-    const sel = this.selectedItem();
-    return sel.kind === 'field' && sel.key === key;
-  }
-
-  isSelectedSignature(): boolean {
-    return this.selectedItem().kind === 'signature';
-  }
-
-  isSelectedQr(): boolean {
-    return this.selectedItem().kind === 'qrCode';
-  }
-
   startPointerInteraction(
     event: PointerEvent,
-    target: SelectedCanvasItem,
+    key: CertificateFieldKey,
     mode: 'move' | 'resize',
   ): void {
     event.preventDefault();
     event.stopPropagation();
-    this.selectedItem.set(target);
+    this.selectedFieldKey.set(key);
 
     const canvas = this.editorCanvasEl?.nativeElement;
     const cfg = this.config();
     if (!canvas || !cfg) return;
 
+    const field = cfg.fields.find((item) => item.key === key);
+    if (!field) return;
+
     this.pushUndoState();
     const rect = canvas.getBoundingClientRect();
 
-    let initialX = 0;
-    let initialY = 0;
-    let initialW = 20;
-    let initialH = 10;
-
-    if (target.kind === 'field') {
-      const f = cfg.fields.find((item) => item.key === target.key);
-      if (!f) return;
-      initialX = f.x;
-      initialY = f.y;
-      initialW = f.width;
-    } else if (target.kind === 'signature') {
-      initialX = cfg.signature.x;
-      initialY = cfg.signature.y;
-      initialW = cfg.signature.width;
-      initialH = cfg.signature.height;
-    } else {
-      initialX = cfg.qrCode.x;
-      initialY = cfg.qrCode.y;
-      initialW = cfg.qrCode.size;
-      initialH = cfg.qrCode.size;
-    }
-
     this.activeDrag = {
       mode,
-      target,
+      key,
       startClientX: event.clientX,
       startClientY: event.clientY,
       canvasRect: rect,
-      initialX,
-      initialY,
-      initialW,
-      initialH,
+      initialX: field.x,
+      initialY: field.y,
+      initialW: field.width,
     };
 
     window.addEventListener('pointermove', this.boundPointerMove);
@@ -780,36 +722,13 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
     const clamp = (v: number, min: number, max: number) =>
       Math.min(max, Math.max(min, v));
 
-    if (drag.target.kind === 'field') {
-      if (drag.mode === 'move') {
-        const nextX = round1(clamp(drag.initialX + dxPct, 0, 100 - drag.initialW));
-        const nextY = round1(clamp(drag.initialY + dyPct, 0, 94));
-        this.updateField(drag.target.key, { x: nextX, y: nextY });
-      } else {
-        const nextW = round1(
-          clamp(drag.initialW + dxPct, 10, 100 - drag.initialX),
-        );
-        this.updateField(drag.target.key, { width: nextW });
-      }
-    } else if (drag.target.kind === 'signature') {
-      if (drag.mode === 'move') {
-        const nextX = round1(clamp(drag.initialX + dxPct, 0, 100 - drag.initialW));
-        const nextY = round1(clamp(drag.initialY + dyPct, 0, 100 - drag.initialH));
-        this.updateSignaturePlacement({ x: nextX, y: nextY });
-      } else {
-        const nextW = round1(clamp(drag.initialW + dxPct, 6, 55));
-        const nextH = round1(clamp(drag.initialH + dyPct, 4, 40));
-        this.updateSignaturePlacement({ width: nextW, height: nextH });
-      }
+    if (drag.mode === 'move') {
+      const nextX = round1(clamp(drag.initialX + dxPct, 0, 100 - drag.initialW));
+      const nextY = round1(clamp(drag.initialY + dyPct, 0, 94));
+      this.updateField(drag.key, { x: nextX, y: nextY });
     } else {
-      if (drag.mode === 'move') {
-        const nextX = round1(clamp(drag.initialX + dxPct, 0, 100 - drag.initialW));
-        const nextY = round1(clamp(drag.initialY + dyPct, 0, 92));
-        this.updateQrPlacement({ x: nextX, y: nextY });
-      } else {
-        const nextSize = round1(clamp(drag.initialW + dxPct, 5, 30));
-        this.updateQrPlacement({ size: nextSize });
-      }
+      const nextW = round1(clamp(drag.initialW + dxPct, 10, 100 - drag.initialX));
+      this.updateField(drag.key, { width: nextW });
     }
   }
 
@@ -820,27 +739,12 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
   }
 
   getSampleValue(key: CertificateFieldKey): string {
-    const t = this.template();
-    switch (key) {
-      case 'attendeeName':
-        return 'Juan Dela Cruz';
-      case 'eventName':
-        return t?.eventName || 'Technology and Innovation Expo 2026';
-      case 'eventDate':
-        return t?.eventDateText || 'December 15, 2026';
-      case 'dateIssued':
-        return new Intl.DateTimeFormat('en-US', {
-          month: 'long',
-          day: 'numeric',
-          year: 'numeric',
-        }).format(new Date());
-      case 'certificateId':
-        return 'CERT-2026-00001';
-      case 'signatoryName':
-        return this.signatoryName().trim() || 'Dr. Maria Santos';
-      case 'signatoryPosition':
-        return this.signatoryPosition().trim() || 'Event Director';
+    if (key === 'attendeeName') {
+      return this.previewLongName()
+        ? 'Maria Cristina Evangelista-Villanueva III'
+        : 'Juan Dela Cruz';
     }
+    return 'CERT-2026-00001';
   }
 
   getFontCss(family: CertificateFontFamily): string {
@@ -861,7 +765,11 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
     return Math.max(7, (fontSize / 1000) * width);
   }
 
-  // ---- Step 4 & 5: Save, Preview PDF, Activate, Pause ----
+  setAlign(key: CertificateFieldKey, align: CertificateTextAlign): void {
+    this.updateField(key, { align }, true);
+  }
+
+  // ---- Step 3 & Step 4: Preview, Save, Activate, Pause ----
 
   saveDraft(): void {
     const cfg = this.config();
@@ -873,15 +781,16 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
 
     this.certificateService
       .saveTemplate(this.eventId(), {
-        signatoryName: this.signatoryName().trim(),
-        signatoryPosition: this.signatoryPosition().trim(),
-        backgroundPreviewUrl: this.template()?.backgroundPreviewUrl ?? undefined,
+        backgroundPreviewUrl:
+          this.template()?.backgroundPreviewUrl ??
+          this.blobFallbackUrl() ??
+          undefined,
         config: cfg,
       })
       .subscribe({
         next: (updated) => {
           this.saving.set(false);
-          this.applyTemplateResponse(updated);
+          this.applyTemplateResponse(updated, true);
           this.actionSuccess.set(
             updated.configurationStatus === 'ACTIVE'
               ? 'Active certificate configuration updated. Future certificates will use the updated design.'
@@ -911,16 +820,17 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
 
     this.certificateService
       .activateTemplate(this.eventId(), {
-        signatoryName: this.signatoryName().trim(),
-        signatoryPosition: this.signatoryPosition().trim(),
-        backgroundPreviewUrl: this.template()?.backgroundPreviewUrl ?? undefined,
+        backgroundPreviewUrl:
+          this.template()?.backgroundPreviewUrl ??
+          this.blobFallbackUrl() ??
+          undefined,
         config: cfg,
       })
       .subscribe({
         next: (updated) => {
           this.activating.set(false);
-          this.applyTemplateResponse(updated);
-          this.currentStep.set(5);
+          this.applyTemplateResponse(updated, true);
+          this.currentStep.set(4);
           this.actionSuccess.set(
             'Certificate configuration is now Active! Eligible attendees will automatically receive personalized certificates upon completing all required booths.',
           );
@@ -943,7 +853,7 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
     this.certificateService.deactivateTemplate(this.eventId()).subscribe({
       next: (updated) => {
         this.activating.set(false);
-        this.applyTemplateResponse(updated);
+        this.applyTemplateResponse(updated, true);
         this.actionSuccess.set(
           'Certificate switched to Draft. Previously issued certificates remain accessible, and no new certificates will be auto-issued until reactivated.',
         );
@@ -965,16 +875,16 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
     this.downloadingSamplePdf.set(true);
     this.actionError.set('');
     try {
-      // Save latest layout/styling first so the downloaded PDF matches what is on screen
       const saved = await firstValueFrom(
         this.certificateService.saveTemplate(this.eventId(), {
-          signatoryName: this.signatoryName().trim(),
-          signatoryPosition: this.signatoryPosition().trim(),
-          backgroundPreviewUrl: this.template()?.backgroundPreviewUrl ?? undefined,
+          backgroundPreviewUrl:
+            this.template()?.backgroundPreviewUrl ??
+            this.blobFallbackUrl() ??
+            undefined,
           config: cfg,
         }),
       );
-      this.applyTemplateResponse(saved);
+      this.applyTemplateResponse(saved, true);
 
       const blob = await firstValueFrom(
         this.certificateService.downloadSamplePreviewPdf(this.eventId()),
@@ -992,9 +902,5 @@ export class EventCertificateComponent implements OnInit, OnDestroy {
     } finally {
       this.downloadingSamplePdf.set(false);
     }
-  }
-
-  setAlign(key: CertificateFieldKey, align: CertificateTextAlign): void {
-    this.updateField(key, { align }, true);
   }
 }

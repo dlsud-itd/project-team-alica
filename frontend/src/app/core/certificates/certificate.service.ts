@@ -72,35 +72,6 @@ export class CertificateService {
       .pipe(map((res) => res.data));
   }
 
-  uploadSignature(
-    eventId: string,
-    file: File,
-    meta?: { width?: number; height?: number },
-  ): Observable<OrganizerCertificateTemplate> {
-    const formData = new FormData();
-    formData.append('file', file, file.name);
-    if (meta?.width) {
-      formData.append('width', String(meta.width));
-    }
-    if (meta?.height) {
-      formData.append('height', String(meta.height));
-    }
-    return this.http
-      .post<ApiResponse<OrganizerCertificateTemplate>>(
-        `${this.api}/events/${encodeURIComponent(eventId)}/certificate-template/signature`,
-        formData,
-      )
-      .pipe(map((res) => res.data));
-  }
-
-  removeSignature(eventId: string): Observable<OrganizerCertificateTemplate> {
-    return this.http
-      .delete<ApiResponse<OrganizerCertificateTemplate>>(
-        `${this.api}/events/${encodeURIComponent(eventId)}/certificate-template/signature`,
-      )
-      .pipe(map((res) => res.data));
-  }
-
   saveTemplate(
     eventId: string,
     payload: UpdateCertificateTemplatePayload,

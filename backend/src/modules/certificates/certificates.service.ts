@@ -19,12 +19,9 @@ import {
 import { generateCertificatePdf } from './certificate-pdf.generator.js';
 import {
   ALLOWED_CERTIFICATE_BACKGROUND_MIMES,
-  ALLOWED_SIGNATURE_MIMES,
   createDefaultCertificateConfig,
   formatEventDateRange,
-  formatIssuedDate,
   MAX_BACKGROUND_BYTES,
-  MAX_SIGNATURE_BYTES,
   normalizeCertificateConfig,
   type CertificateTemplateConfig,
 } from './certificates.types.js';
@@ -51,22 +48,12 @@ export interface OrganizerCertificateTemplateDto {
   backgroundPreviewUrl: string | null;
   backgroundWidth: number | null;
   backgroundHeight: number | null;
-  hasSignature: boolean;
-  signatureFileName: string | null;
-  signatureMimeType: string | null;
-  signatureDataUrl: string | null;
-  signatureWidth: number | null;
-  signatureHeight: number | null;
-  signatoryName: string;
-  signatoryPosition: string;
   config: CertificateTemplateConfig;
   activatedAt: string | null;
   updatedAt: string | null;
 }
 
 export interface UpdateCertificateTemplateDto {
-  signatoryName?: string;
-  signatoryPosition?: string;
   backgroundPreviewUrl?: string | null;
   config?: unknown;
 }
@@ -79,8 +66,6 @@ export interface IssuedCertificateSummaryDto {
   eventDateText: string;
   attendeeName: string;
   issuedAt: string;
-  signatoryName: string | null;
-  signatoryPosition: string | null;
   verificationUrl: string;
 }
 
@@ -109,8 +94,6 @@ export interface CertificateVerificationDto {
   eventName: string;
   eventDateText: string;
   issuedAt: string;
-  signatoryName: string | null;
-  signatoryPosition: string | null;
 }
 
 const CERT_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -126,7 +109,6 @@ function bytesToDataUrl(
 
 function detectImageOrPdfMime(buffer: Uint8Array): string | null {
   if (buffer.length < 4) return null;
-  // %PDF
   if (
     buffer[0] === 0x25 &&
     buffer[1] === 0x50 &&
@@ -135,7 +117,6 @@ function detectImageOrPdfMime(buffer: Uint8Array): string | null {
   ) {
     return 'application/pdf';
   }
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
   if (
     buffer.length >= 8 &&
     buffer[0] === 0x89 &&
@@ -145,7 +126,6 @@ function detectImageOrPdfMime(buffer: Uint8Array): string | null {
   ) {
     return 'image/png';
   }
-  // JPEG: FF D8 FF
   if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
     return 'image/jpeg';
   }
@@ -168,7 +148,6 @@ function extractImageDimensions(
       if (buffer[offset] !== 0xff) break;
       const marker = buffer[offset + 1];
       const len = (buffer[offset + 2] << 8) | buffer[offset + 3];
-      // SOF0..SOF3, SOF5..SOF7, SOF9..SOF11, SOF13..SOF15
       if (
         (marker >= 0xc0 && marker <= 0xc3) ||
         (marker >= 0xc5 && marker <= 0xc7) ||
@@ -250,13 +229,6 @@ export class CertificatesService {
       backgroundPreviewUrl: string | null;
       backgroundWidth: number | null;
       backgroundHeight: number | null;
-      signatureFileName: string | null;
-      signatureMimeType: string | null;
-      signatureBytes: Uint8Array | Buffer | null;
-      signatureWidth: number | null;
-      signatureHeight: number | null;
-      signatoryName: string | null;
-      signatoryPosition: string | null;
       config: unknown;
       activatedAt: Date | null;
       updatedAt: Date;
@@ -273,9 +245,6 @@ export class CertificatesService {
 
     const hasBackground = Boolean(
       template?.backgroundBytes && template.backgroundBytes.length > 0,
-    );
-    const hasSignature = Boolean(
-      template?.signatureBytes && template.signatureBytes.length > 0,
     );
 
     const configurationStatus: OrganizerCertificateTemplateDto['configurationStatus'] =
@@ -305,16 +274,6 @@ export class CertificatesService {
       backgroundPreviewUrl: template?.backgroundPreviewUrl ?? null,
       backgroundWidth: template?.backgroundWidth ?? null,
       backgroundHeight: template?.backgroundHeight ?? null,
-      hasSignature,
-      signatureFileName: template?.signatureFileName ?? null,
-      signatureMimeType: template?.signatureMimeType ?? null,
-      signatureDataUrl: hasSignature
-        ? bytesToDataUrl(template?.signatureBytes, template?.signatureMimeType)
-        : null,
-      signatureWidth: template?.signatureWidth ?? null,
-      signatureHeight: template?.signatureHeight ?? null,
-      signatoryName: template?.signatoryName ?? '',
-      signatoryPosition: template?.signatoryPosition ?? '',
       config,
       activatedAt: template?.activatedAt
         ? template.activatedAt.toISOString()
@@ -349,12 +308,12 @@ export class CertificatesService {
       },
     });
     if (!template?.backgroundBytes || !template.backgroundMimeType) {
-      throw new NotFoundException('No certificate background uploaded yet.');
+      throw new NotFoundException('No certificate template uploaded yet.');
     }
     return {
       bytes: new Uint8Array(template.backgroundBytes),
       mimeType: template.backgroundMimeType,
-      fileName: template.backgroundFileName || 'certificate-background',
+      fileName: template.backgroundFileName || 'certificate-template',
     };
   }
 
@@ -372,12 +331,12 @@ export class CertificatesService {
 
     if (!file?.buffer?.length) {
       throw new BadRequestException(
-        'Please select a certificate background file (PDF, PNG, or JPG).',
+        'Please select a certificate template file (PDF, PNG, or JPG).',
       );
     }
     if (file.buffer.length > MAX_BACKGROUND_BYTES) {
       throw new BadRequestException(
-        'Certificate background file must be 8MB or smaller.',
+        'Certificate template file must be 8MB or smaller.',
       );
     }
 
@@ -445,7 +404,7 @@ export class CertificatesService {
       create: {
         eventId,
         status: CertificateTemplateStatus.DRAFT,
-        backgroundFileName: file.originalname || 'certificate-background',
+        backgroundFileName: file.originalname || 'certificate-template',
         backgroundMimeType: detectedMime,
         backgroundBytes: Buffer.from(file.buffer),
         backgroundPreviewUrl: previewUrl,
@@ -454,7 +413,7 @@ export class CertificatesService {
         config: config as unknown as Prisma.InputJsonValue,
       },
       update: {
-        backgroundFileName: file.originalname || 'certificate-background',
+        backgroundFileName: file.originalname || 'certificate-template',
         backgroundMimeType: detectedMime,
         backgroundBytes: Buffer.from(file.buffer),
         backgroundPreviewUrl: previewUrl,
@@ -499,102 +458,6 @@ export class CertificatesService {
     return this.buildTemplateDto(event, updated, stats);
   }
 
-  async uploadSignature(
-    user: UserSummaryDto,
-    eventId: string,
-    file: UploadedFilePayload | undefined,
-    opts?: { width?: number; height?: number },
-  ): Promise<OrganizerCertificateTemplateDto> {
-    const event = await this.findManageableEvent(user, eventId);
-
-    if (!file?.buffer?.length) {
-      throw new BadRequestException(
-        'Please select a signature image file (PNG or JPG).',
-      );
-    }
-    if (file.buffer.length > MAX_SIGNATURE_BYTES) {
-      throw new BadRequestException(
-        'Signature image file must be 4MB or smaller.',
-      );
-    }
-
-    const detectedMime = detectImageOrPdfMime(file.buffer);
-    if (!detectedMime || !ALLOWED_SIGNATURE_MIMES.includes(detectedMime as any)) {
-      throw new BadRequestException(
-        'Unsupported signature file format. Please upload a PNG or JPG/JPEG image.',
-      );
-    }
-
-    const dims = extractImageDimensions(file.buffer, detectedMime);
-    const width = dims?.width ?? opts?.width ?? 400;
-    const height = dims?.height ?? opts?.height ?? 160;
-
-    const existing = await this.prisma.certificateTemplate.findUnique({
-      where: { eventId },
-    });
-    const config = existing
-      ? normalizeCertificateConfig(existing.config)
-      : createDefaultCertificateConfig();
-    config.signature.enabled = true;
-
-    const saved = await this.prisma.certificateTemplate.upsert({
-      where: { eventId },
-      create: {
-        eventId,
-        status: CertificateTemplateStatus.DRAFT,
-        signatureFileName: file.originalname || 'signature.png',
-        signatureMimeType: detectedMime,
-        signatureBytes: Buffer.from(file.buffer),
-        signatureWidth: width,
-        signatureHeight: height,
-        config: config as unknown as Prisma.InputJsonValue,
-      },
-      update: {
-        signatureFileName: file.originalname || 'signature.png',
-        signatureMimeType: detectedMime,
-        signatureBytes: Buffer.from(file.buffer),
-        signatureWidth: width,
-        signatureHeight: height,
-        config: config as unknown as Prisma.InputJsonValue,
-      },
-    });
-
-    const stats = await this.getCertificationStatsForEvent(eventId);
-    return this.buildTemplateDto(event, saved, stats);
-  }
-
-  async removeSignature(
-    user: UserSummaryDto,
-    eventId: string,
-  ): Promise<OrganizerCertificateTemplateDto> {
-    const event = await this.findManageableEvent(user, eventId);
-    const existing = await this.prisma.certificateTemplate.findUnique({
-      where: { eventId },
-    });
-    if (!existing) {
-      const stats = await this.getCertificationStatsForEvent(eventId);
-      return this.buildTemplateDto(event, null, stats);
-    }
-
-    const config = normalizeCertificateConfig(existing.config);
-    config.signature.enabled = false;
-
-    const updated = await this.prisma.certificateTemplate.update({
-      where: { eventId },
-      data: {
-        signatureFileName: null,
-        signatureMimeType: null,
-        signatureBytes: null,
-        signatureWidth: null,
-        signatureHeight: null,
-        config: config as unknown as Prisma.InputJsonValue,
-      },
-    });
-
-    const stats = await this.getCertificationStatsForEvent(eventId);
-    return this.buildTemplateDto(event, updated, stats);
-  }
-
   async saveTemplateConfig(
     user: UserSummaryDto,
     eventId: string,
@@ -620,18 +483,9 @@ export class CertificatesService {
       (!existing.backgroundBytes || !attendeeNameField?.enabled)
     ) {
       throw new BadRequestException(
-        'An active certificate template must keep a valid background and the Attendee Full Name field enabled.',
+        'An active certificate template must keep a valid template file and the Attendee Full Name field enabled.',
       );
     }
-
-    const signatoryName =
-      dto.signatoryName !== undefined
-        ? dto.signatoryName.trim() || null
-        : existing?.signatoryName ?? null;
-    const signatoryPosition =
-      dto.signatoryPosition !== undefined
-        ? dto.signatoryPosition.trim() || null
-        : existing?.signatoryPosition ?? null;
 
     const backgroundPreviewUrl =
       dto.backgroundPreviewUrl !== undefined
@@ -646,14 +500,10 @@ export class CertificatesService {
       create: {
         eventId,
         status: CertificateTemplateStatus.DRAFT,
-        signatoryName,
-        signatoryPosition,
         backgroundPreviewUrl,
         config: normalizedConfig as unknown as Prisma.InputJsonValue,
       },
       update: {
-        signatoryName,
-        signatoryPosition,
         backgroundPreviewUrl,
         config: normalizedConfig as unknown as Prisma.InputJsonValue,
       },
@@ -684,7 +534,7 @@ export class CertificatesService {
       !template.backgroundMimeType
     ) {
       throw new BadRequestException(
-        'Please upload a certificate background (PDF, PNG, or JPG) before activating.',
+        'Please upload a complete certificate template (PDF, PNG, or JPG) before activating.',
       );
     }
 
@@ -740,7 +590,6 @@ export class CertificatesService {
   async generateSamplePreviewPdfForOrganizer(
     user: UserSummaryDto,
     eventId: string,
-    originBaseUrl?: string,
   ): Promise<{ bytes: Uint8Array; fileName: string }> {
     const event = await this.findManageableEvent(user, eventId);
     const template = await this.prisma.certificateTemplate.findUnique({
@@ -748,35 +597,23 @@ export class CertificatesService {
     });
     if (!template?.backgroundBytes || !template.backgroundMimeType) {
       throw new BadRequestException(
-        'Upload a certificate background first to generate a PDF preview.',
+        'Upload a certificate template first to generate a PDF preview.',
       );
     }
 
     const config = normalizeCertificateConfig(template.config);
-    const now = new Date();
-    const sampleCode = `CERT-${now.getFullYear()}-00001`;
-    const baseUrl = this.resolveFrontendOrigin(originBaseUrl);
+    const sampleCode = `CERT-${new Date().getFullYear()}-00001`;
 
     const bytes = await generateCertificatePdf({
       backgroundBytes: new Uint8Array(template.backgroundBytes),
       backgroundMimeType: template.backgroundMimeType,
       backgroundWidth: template.backgroundWidth,
       backgroundHeight: template.backgroundHeight,
-      signatureBytes: template.signatureBytes
-        ? new Uint8Array(template.signatureBytes)
-        : null,
-      signatureMimeType: template.signatureMimeType,
       config,
       values: {
         attendeeName: 'Juan Dela Cruz',
-        eventName: event.title,
-        eventDate: formatEventDateRange(event.startDate, event.endDate),
-        dateIssued: formatIssuedDate(now),
         certificateId: sampleCode,
-        signatoryName: template.signatoryName ?? '',
-        signatoryPosition: template.signatoryPosition ?? '',
       },
-      verificationUrl: `${baseUrl}/certificates/verify/${sampleCode}`,
     });
 
     return {
@@ -946,29 +783,17 @@ export class CertificatesService {
     );
     const issuedAt = new Date();
     const certificateCode = await this.generateUniqueCertificateCode();
-    const baseUrl = this.resolveFrontendOrigin(originBaseUrl);
-    const verificationUrl = `${baseUrl}/certificates/verify/${certificateCode}`;
 
     const pdfBytes = await generateCertificatePdf({
       backgroundBytes: new Uint8Array(template.backgroundBytes),
       backgroundMimeType: template.backgroundMimeType,
       backgroundWidth: template.backgroundWidth,
       backgroundHeight: template.backgroundHeight,
-      signatureBytes: template.signatureBytes
-        ? new Uint8Array(template.signatureBytes)
-        : null,
-      signatureMimeType: template.signatureMimeType,
       config,
       values: {
         attendeeName: fullName,
-        eventName: ticket.event.title,
-        eventDate: eventDateText,
-        dateIssued: formatIssuedDate(issuedAt),
         certificateId: certificateCode,
-        signatoryName: template.signatoryName ?? '',
-        signatoryPosition: template.signatoryPosition ?? '',
       },
-      verificationUrl,
     });
 
     try {
@@ -984,8 +809,6 @@ export class CertificatesService {
           eventName: ticket.event.title,
           eventDateText,
           issuedAt,
-          signatoryName: template.signatoryName,
-          signatoryPosition: template.signatoryPosition,
           templateSnapshot: config as unknown as Prisma.InputJsonValue,
           pdfBytes: Buffer.from(pdfBytes),
         },
@@ -995,7 +818,6 @@ export class CertificatesService {
       );
       return { issued: this.toIssuedSummary(created, originBaseUrl) };
     } catch (err: any) {
-      // Handle race condition if another concurrent request issued for the same ticketId
       if (err?.code === 'P2002') {
         const raceExisting = await this.prisma.issuedCertificate.findUnique({
           where: { ticketId: ticket.id },
@@ -1020,8 +842,6 @@ export class CertificatesService {
       eventDateText: string;
       attendeeName: string;
       issuedAt: Date;
-      signatoryName: string | null;
-      signatoryPosition: string | null;
     },
     originBaseUrl?: string,
   ): IssuedCertificateSummaryDto {
@@ -1034,8 +854,6 @@ export class CertificatesService {
       eventDateText: row.eventDateText,
       attendeeName: row.attendeeName,
       issuedAt: row.issuedAt.toISOString(),
-      signatoryName: row.signatoryName,
-      signatoryPosition: row.signatoryPosition,
       verificationUrl: `${baseUrl}/certificates/verify/${row.certificateCode}`,
     };
   }
@@ -1156,7 +974,6 @@ export class CertificatesService {
       };
     }
 
-    // Eligible + active template + not yet issued -> automatically generate now
     try {
       const result = await this.ensureCertificateForTicket(
         ticket.id,
@@ -1296,8 +1113,6 @@ export class CertificatesService {
         eventName: true,
         eventDateText: true,
         issuedAt: true,
-        signatoryName: true,
-        signatoryPosition: true,
       },
     });
 
@@ -1314,8 +1129,6 @@ export class CertificatesService {
       eventName: cert.eventName,
       eventDateText: cert.eventDateText,
       issuedAt: cert.issuedAt.toISOString(),
-      signatoryName: cert.signatoryName,
-      signatoryPosition: cert.signatoryPosition,
     };
   }
 }

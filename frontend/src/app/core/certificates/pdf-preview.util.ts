@@ -1,5 +1,5 @@
 /**
- * Renders the first page of a PDF (File or ArrayBuffer) to a PNG data URL
+ * Renders the first page of a PDF (File or ArrayBuffer) to a compact JPEG data URL
  * using pdfjs-dist so organizers can edit/preview PDF templates directly in the canvas.
  */
 export async function renderPdfFirstPageToImage(
@@ -12,10 +12,11 @@ export async function renderPdfFirstPageToImage(
         ? source
         : new Uint8Array(source);
 
-  const pdfjs = await import('pdfjs-dist');
-  if (pdfjs.GlobalWorkerOptions && !pdfjs.GlobalWorkerOptions.workerSrc) {
-    pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
-  }
+  const [pdfjs, workerModule] = await Promise.all([
+    import('pdfjs-dist'),
+    import('pdfjs-dist/build/pdf.worker.mjs'),
+  ]);
+  (globalThis as Record<string, unknown>)['pdfjsWorker'] = workerModule;
 
   const loadingTask = pdfjs.getDocument({ data: bytes });
   const pdf = await loadingTask.promise;
@@ -37,8 +38,11 @@ export async function renderPdfFirstPageToImage(
     throw new Error('Could not initialize canvas for PDF rendering.');
   }
 
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+
   await page.render({ canvasContext: context, canvas, viewport }).promise;
-  const dataUrl = canvas.toDataURL('image/png');
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
 
   return {
     dataUrl,

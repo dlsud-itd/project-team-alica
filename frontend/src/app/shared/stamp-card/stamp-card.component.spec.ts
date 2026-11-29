@@ -68,4 +68,92 @@ describe('StampCardComponent', () => {
     const el = render({ visited: 2, total: 2 });
     expect(el.querySelector('.progress-label')?.textContent).toContain('All 2 booths visited!');
   });
+
+  it('separates Required for Certification and Optional Booths and computes eligibility', () => {
+    const mixed: TicketStamp[] = [
+      {
+        checkpointId: 'req-1',
+        name: 'Food Bazaar',
+        location: 'Hall B',
+        type: 'BOOTH',
+        parentId: null,
+        requiredForCertification: true,
+        visited: true,
+        firstVisitedAt: '2026-11-29T01:21:00.000Z',
+      },
+      {
+        checkpointId: 'req-2',
+        name: 'Tech Booth',
+        location: 'Hall C',
+        type: 'BOOTH',
+        parentId: null,
+        requiredForCertification: true,
+        visited: false,
+        firstVisitedAt: null,
+      },
+      {
+        checkpointId: 'opt-1',
+        name: 'Bubble Booth',
+        location: 'Hall D',
+        type: 'BOOTH',
+        parentId: null,
+        requiredForCertification: false,
+        visited: true,
+        firstVisitedAt: '2026-11-29T01:20:00.000Z',
+      },
+    ];
+
+    fixture.componentRef.setInput('progress', {
+      visitedCount: 2,
+      totalCount: 3,
+      percent: 67,
+      completed: false,
+      certification: {
+        requiredVisitedCount: 1,
+        requiredTotalCount: 2,
+        requiredPercent: 50,
+        hasRequiredBooths: true,
+        eligible: false,
+      },
+    });
+    fixture.componentRef.setInput('stamps', mixed);
+    fixture.componentRef.setInput('compact', false);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const reqSection = el.querySelector('.passport-group--required');
+    const optSection = el.querySelector('.passport-group--optional');
+    expect(reqSection?.querySelectorAll('.stamp').length).toBe(2);
+    expect(optSection?.querySelectorAll('.stamp').length).toBe(1);
+    expect(el.querySelector('.cert-progress-label')?.textContent).toContain(
+      '1 of 2 required booths completed',
+    );
+    expect(el.querySelector('.cert-status-pill')?.textContent).toContain('1 Required Remaining');
+
+    // Complete second required booth -> eligible even if optional weren't counted
+    fixture.componentRef.setInput('progress', {
+      visitedCount: 3,
+      totalCount: 3,
+      percent: 100,
+      completed: true,
+      certification: {
+        requiredVisitedCount: 2,
+        requiredTotalCount: 2,
+        requiredPercent: 100,
+        hasRequiredBooths: true,
+        eligible: true,
+      },
+    });
+    fixture.detectChanges();
+    expect(el.querySelector('.cert-status-pill')?.textContent).toContain(
+      'Eligible for Certification',
+    );
+  });
+
+  it('handles events with no required booths gracefully without blocking eligibility', () => {
+    const el = render({ visited: 0, total: 2 });
+    expect(el.querySelector('.cert-status-pill')?.textContent).toContain(
+      'No Required Booths · Eligible',
+    );
+  });
 });

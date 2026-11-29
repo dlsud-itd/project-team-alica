@@ -17,32 +17,167 @@
     <div class="progress-fill" [style.width]="barWidth()"></div>
   </div>
 
-  @if (!compact() && stamps().length > 0) {
-    <ul class="stamp-grid">
-      @for (stamp of stamps(); track stamp.checkpointId; let i = $index) {
-        <li
-          class="stamp"
-          [class.visited]="stamp.visited"
-          [class.highlight]="stamp.checkpointId === highlightId()"
-          [attr.aria-label]="stamp.name + (stamp.visited ? ', visited' : ', not visited yet')"
-        >
-          <span class="stamp-seal" aria-hidden="true">
-            @if (stamp.visited) {
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="20 6 9 17 4 12"></polyline>
-              </svg>
-            } @else {
-              {{ i + 1 }}
-            }
+  @if (compact() && certification().hasRequiredBooths) {
+    <div class="compact-cert-row" [class.eligible]="certification().eligible">
+      <span class="compact-cert-text">
+        {{
+          certification().eligible
+            ? 'Certification requirements fulfilled (' +
+              certification().requiredVisitedCount +
+              '/' +
+              certification().requiredTotalCount +
+              ' required)'
+            : 'Certification: ' +
+              certification().requiredVisitedCount +
+              ' of ' +
+              certification().requiredTotalCount +
+              ' required'
+        }}
+      </span>
+    </div>
+  }
+
+  @if (!compact()) {
+    @let cert = certification();
+
+    <!-- Certification Progress & Eligibility Summary -->
+    <div class="cert-summary-card" [class.is-eligible]="cert.eligible" [class.is-open]="!cert.hasRequiredBooths">
+      <div class="cert-summary-head">
+        <div class="cert-summary-title-group">
+          <span class="cert-eyebrow">Certification Status</span>
+          <span class="cert-progress-label">{{ certificationLabel() }}</span>
+        </div>
+
+        @if (cert.eligible) {
+          <span class="cert-status-pill eligible">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+            <span>{{ cert.hasRequiredBooths ? 'Eligible for Certification' : 'No Required Booths · Eligible' }}</span>
           </span>
-          <span class="stamp-name">{{ stamp.name }}</span>
-          @if (stamp.visited && stamp.firstVisitedAt) {
-            <span class="stamp-meta">{{ stamp.firstVisitedAt | date: 'MMM d, h:mm a' }}</span>
-          } @else if (stamp.location) {
-            <span class="stamp-meta">{{ stamp.location }}</span>
-          }
-        </li>
+        } @else {
+          <span class="cert-status-pill pending">
+            <span>{{ cert.requiredTotalCount - cert.requiredVisitedCount }} Required Remaining</span>
+          </span>
+        }
+      </div>
+
+      @if (cert.hasRequiredBooths) {
+        <div class="cert-progress-row">
+          <div
+            class="progress-track cert-progress-track"
+            role="progressbar"
+            [attr.aria-valuenow]="cert.requiredVisitedCount"
+            aria-valuemin="0"
+            [attr.aria-valuemax]="cert.requiredTotalCount"
+            [attr.aria-label]="certificationLabel()"
+          >
+            <div class="cert-progress-fill" [style.width]="certBarWidth()"></div>
+          </div>
+          <span class="cert-progress-percent">{{ cert.requiredPercent }}%</span>
+        </div>
+      } @else {
+        <p class="cert-open-note">
+          The organizer has not marked any booths as required for certification. Visiting optional booths earns passport stamps without restricting eligibility.
+        </p>
       }
-    </ul>
+    </div>
+
+    @if (stamps().length > 0) {
+      <!-- Section A: Required for Certification -->
+      <section class="passport-group passport-group--required" aria-label="Required for Certification">
+        <header class="passport-group-header">
+          <div>
+            <h3 class="passport-group-title">Required for Certification</h3>
+            <p class="passport-group-subtitle">
+              Visit and scan all booths in this section to qualify for your event certificate.
+            </p>
+          </div>
+          <span class="passport-group-count" [class.is-done]="cert.hasRequiredBooths && cert.eligible">
+            {{ cert.requiredVisitedCount }} / {{ cert.requiredTotalCount }}
+          </span>
+        </header>
+
+        @if (requiredStamps().length === 0) {
+          <p class="passport-group-empty">No booths are marked as required for certification.</p>
+        } @else {
+          <ul class="stamp-grid">
+            @for (stamp of requiredStamps(); track stamp.checkpointId; let i = $index) {
+              <li
+                class="stamp stamp--required"
+                [class.visited]="stamp.visited"
+                [class.highlight]="stamp.checkpointId === highlightId()"
+                [attr.aria-label]="stamp.name + (stamp.visited ? ', required, completed' : ', required, pending')"
+              >
+                <span class="stamp-state-tag" [class.is-done]="stamp.visited">
+                  {{ stamp.visited ? 'Completed' : 'Pending' }}
+                </span>
+                <span class="stamp-seal" aria-hidden="true">
+                  @if (stamp.visited) {
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                  } @else {
+                    {{ i + 1 }}
+                  }
+                </span>
+                <span class="stamp-name">{{ stamp.name }}</span>
+                @if (stamp.visited && stamp.firstVisitedAt) {
+                  <span class="stamp-meta">{{ stamp.firstVisitedAt | date: 'MMM d, h:mm a' }}</span>
+                } @else if (stamp.location) {
+                  <span class="stamp-meta">{{ stamp.location }}</span>
+                }
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      <!-- Section B: Optional Booths -->
+      <section class="passport-group passport-group--optional" aria-label="Optional Booths">
+        <header class="passport-group-header">
+          <div>
+            <h3 class="passport-group-title">Optional Booths</h3>
+            <p class="passport-group-subtitle">
+              Collect stamps from these booths at your own pace. Optional booths do not affect certification eligibility.
+            </p>
+          </div>
+          <span class="passport-group-count">
+            {{ optionalStamps().length }}
+          </span>
+        </header>
+
+        @if (optionalStamps().length === 0) {
+          <p class="passport-group-empty">No optional booths for this event.</p>
+        } @else {
+          <ul class="stamp-grid">
+            @for (stamp of optionalStamps(); track stamp.checkpointId; let i = $index) {
+              <li
+                class="stamp stamp--optional"
+                [class.visited]="stamp.visited"
+                [class.highlight]="stamp.checkpointId === highlightId()"
+                [attr.aria-label]="stamp.name + (stamp.visited ? ', optional, visited' : ', optional, not visited yet')"
+              >
+                <span class="stamp-seal" aria-hidden="true">
+                  @if (stamp.visited) {
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                  } @else {
+                    {{ i + 1 }}
+                  }
+                </span>
+                <span class="stamp-name">{{ stamp.name }}</span>
+                @if (stamp.visited && stamp.firstVisitedAt) {
+                  <span class="stamp-meta">{{ stamp.firstVisitedAt | date: 'MMM d, h:mm a' }}</span>
+                } @else if (stamp.location) {
+                  <span class="stamp-meta">{{ stamp.location }}</span>
+                }
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    }
   }
 </div>

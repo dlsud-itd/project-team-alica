@@ -15,8 +15,17 @@ export interface TicketStampDto {
   location: string | null;
   type: CheckpointType;
   parentId: string | null;
+  requiredForCertification: boolean;
   visited: boolean;
   firstVisitedAt: string | null;
+}
+
+export interface CertificationSummaryDto {
+  requiredVisitedCount: number;
+  requiredTotalCount: number;
+  requiredPercent: number;
+  hasRequiredBooths: boolean;
+  eligible: boolean;
 }
 
 export interface ProgressSummaryDto {
@@ -24,6 +33,7 @@ export interface ProgressSummaryDto {
   totalCount: number;
   percent: number;
   completed: boolean;
+  certification?: CertificationSummaryDto;
 }
 
 export interface TicketProgressDto extends ProgressSummaryDto {
@@ -31,6 +41,7 @@ export interface TicketProgressDto extends ProgressSummaryDto {
   eventId: string;
   eventName: string;
   stamps: TicketStampDto[];
+  certification: CertificationSummaryDto;
 }
 
 type TicketForAccess = {
@@ -117,12 +128,33 @@ export function summarizeProgress(
   };
 }
 
+export function summarizeCertification(
+  stamps: Pick<TicketStampDto, 'visited' | 'requiredForCertification'>[],
+): CertificationSummaryDto {
+  const required = stamps.filter((s) => s.requiredForCertification);
+  const requiredTotalCount = required.length;
+  const requiredVisitedCount = required.filter((s) => s.visited).length;
+  const hasRequiredBooths = requiredTotalCount > 0;
+  const requiredPercent = hasRequiredBooths
+    ? Math.round((requiredVisitedCount / requiredTotalCount) * 100)
+    : 100;
+
+  return {
+    requiredVisitedCount,
+    requiredTotalCount,
+    requiredPercent,
+    hasRequiredBooths,
+    eligible: !hasRequiredBooths || requiredVisitedCount >= requiredTotalCount,
+  };
+}
+
 type StampCheckpointRow = {
   id: string;
   name: string;
   location: string | null;
   type: CheckpointType;
   parentId: string | null;
+  requiredForCertification?: boolean;
 };
 
 /** Active booth/session checkpoints of an event. Same for every registrant. */
@@ -140,6 +172,7 @@ function findStampCheckpoints(prisma: PrismaService, eventId: string) {
       location: true,
       type: true,
       parentId: true,
+      requiredForCertification: true,
     },
     orderBy: [{ createdAt: 'asc' }, { name: 'asc' }],
   });
@@ -157,6 +190,7 @@ function buildStamps(
       location: c.location,
       type: c.type,
       parentId: c.parentId ?? null,
+      requiredForCertification: Boolean(c.requiredForCertification),
       visited: visitedAt !== null,
       firstVisitedAt: visitedAt ? visitedAt.toISOString() : null,
     };
@@ -199,6 +233,7 @@ export async function computeTicketProgress(
     eventName: ticket.event.title,
     stamps,
     ...summarizeProgress(visitedCount, stamps.length),
+    certification: summarizeCertification(stamps),
   };
 }
 
@@ -210,7 +245,10 @@ export async function computeProgressSummaryForCode(
   const ticket = await findTicketByAnyCode(prisma, ticketCode);
   if (!ticket) return null;
   const progress = await computeTicketProgress(prisma, ticket);
-  return summarizeProgress(progress.visitedCount, progress.totalCount);
+  return {
+    ...summarizeProgress(progress.visitedCount, progress.totalCount),
+    certification: progress.certification,
+  };
 }
 
 export interface RegistrantProgressDto extends TicketProgressDto {
@@ -283,6 +321,7 @@ export async function computeEventProgress(
       eventName: event.title,
       stamps,
       ...summarizeProgress(visitedCount, stamps.length),
+      certification: summarizeCertification(stamps),
     };
   });
 }

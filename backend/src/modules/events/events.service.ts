@@ -167,6 +167,7 @@ export interface EventDetailResponseDto extends EventResponseDto {
     type: string;
     allowMultipleScans: boolean;
     requireMainEntry: boolean;
+    requiredForCertification: boolean;
   }[];
   schedule: EventScheduleItemDto[];
   speakers: EventSpeakerDto[];
@@ -266,6 +267,7 @@ export interface EventCheckpointDto {
   type: string;
   allowMultipleScans: boolean;
   requireMainEntry: boolean;
+  requiredForCertification: boolean;
   cooldownSeconds: number;
   eventId: string;
   eventName: string;
@@ -375,6 +377,7 @@ export interface CreateEventBoothDto {
   location?: string;
   allowMultipleScans?: boolean;
   requireMainEntry?: boolean;
+  requiredForCertification?: boolean;
 }
 
 export interface CreateEventStaffAssignmentDto {
@@ -1092,6 +1095,7 @@ export class EventsService {
             type: true,
             allowMultipleScans: true,
             requireMainEntry: true,
+            requiredForCertification: true,
           },
         },
       },
@@ -1212,6 +1216,7 @@ export class EventsService {
         type: c.type,
         allowMultipleScans: c.allowMultipleScans,
         requireMainEntry: c.requireMainEntry,
+        requiredForCertification: Boolean(c.requiredForCertification),
       })),
       schedule,
       speakers,
@@ -1754,6 +1759,7 @@ export class EventsService {
             type: CheckpointType.BOOTH,
             allowMultipleScans: booth.allowMultipleScans ?? true,
             requireMainEntry: booth.requireMainEntry ?? false,
+            requiredForCertification: booth.requiredForCertification ?? false,
           },
         });
         checkpointMap.set(boothName.toLowerCase(), createdBooth);
@@ -2657,6 +2663,7 @@ export class EventsService {
       type: c.type,
       allowMultipleScans: c.allowMultipleScans,
       requireMainEntry: c.requireMainEntry,
+      requiredForCertification: Boolean(c.requiredForCertification),
       cooldownSeconds: resolveCheckpointCooldownSeconds(c),
       eventId: event.id,
       eventName: event.title,

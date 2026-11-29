@@ -93,6 +93,7 @@ describe('EventStationsComponent', () => {
       location: undefined,
       allowMultipleScans: true,
       requireMainEntry: true,
+      requiredForCertification: false,
     });
     expect(component.form()).toBeNull();
   });
@@ -108,6 +109,7 @@ describe('EventStationsComponent', () => {
       name: 'Opening Keynote',
       location: 'Hall A',
       allowMultipleScans: false,
+      requiredForCertification: false,
       type: 'SESSION',
       requireMainEntry: true,
     });
@@ -123,6 +125,7 @@ describe('EventStationsComponent', () => {
       name: 'AWS Demo',
       location: 'Hall A',
       allowMultipleScans: false,
+      requiredForCertification: false,
     });
 
     component.openSub(STATIONS[2]);
@@ -132,6 +135,36 @@ describe('EventStationsComponent', () => {
       name: 'Workshop desk',
       location: undefined,
       allowMultipleScans: true,
+      requiredForCertification: false,
+    });
+  });
+
+  it('displays and updates Required for Certification setting on booths', async () => {
+    await setup([
+      { ...base, id: 'booth-req', name: 'Req Booth', type: 'BOOTH', requiredForCertification: true },
+      { ...base, id: 'booth-opt', name: 'Opt Booth', type: 'BOOTH', requiredForCertification: false },
+    ]);
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Required for Certification');
+    expect(text).toContain('Optional');
+
+    component.openEdit({
+      ...base,
+      id: 'booth-req',
+      name: 'Req Booth',
+      type: 'BOOTH',
+      requiredForCertification: true,
+    });
+    expect(component.formRequiredForCertification()).toBe(true);
+    component.formRequiredForCertification.set(false);
+    component.submitForm(new Event('submit'));
+    expect(api.update).toHaveBeenCalledWith('booth-req', {
+      name: 'Req Booth',
+      location: 'Hall A',
+      allowMultipleScans: false,
+      requiredForCertification: false,
+      type: 'BOOTH',
+      requireMainEntry: false,
     });
   });
 

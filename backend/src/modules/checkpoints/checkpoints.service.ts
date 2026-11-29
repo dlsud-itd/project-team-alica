@@ -27,6 +27,7 @@ export interface StaffCheckpointDto {
   type: 'MAIN_ENTRY' | 'SESSION' | 'BOOTH' | 'EXIT';
   allowMultipleScans: boolean;
   requireMainEntry: boolean;
+  requiredForCertification: boolean;
   cooldownSeconds: number;
   eventId: string;
   eventName: string;
@@ -78,6 +79,7 @@ export class CreateSubBoothDto {
   name!: string;
   location?: string;
   allowMultipleScans?: boolean;
+  requiredForCertification?: boolean;
 }
 
 export const CHECKPOINT_TYPES: StaffCheckpointDto['type'][] = [
@@ -95,6 +97,7 @@ export class CreateCheckpointDto {
   type?: StaffCheckpointDto['type'];
   allowMultipleScans?: boolean;
   requireMainEntry?: boolean;
+  requiredForCertification?: boolean;
 }
 
 export class UpdateCheckpointDto {
@@ -103,6 +106,7 @@ export class UpdateCheckpointDto {
   type?: StaffCheckpointDto['type'];
   allowMultipleScans?: boolean;
   requireMainEntry?: boolean;
+  requiredForCertification?: boolean;
 }
 
 type CheckpointWithEvent = {
@@ -112,6 +116,7 @@ type CheckpointWithEvent = {
   type: StaffCheckpointDto['type'];
   allowMultipleScans: boolean;
   requireMainEntry: boolean;
+  requiredForCertification?: boolean;
   eventId: string;
   parentId: string | null;
   event: { title: string; organizerId?: string };
@@ -148,6 +153,7 @@ export class CheckpointsService {
       type: c.type,
       allowMultipleScans: c.allowMultipleScans,
       requireMainEntry: c.requireMainEntry,
+      requiredForCertification: Boolean(c.requiredForCertification),
       cooldownSeconds: resolveCheckpointCooldownSeconds(c),
       eventId: c.eventId,
       eventName: c.event.title,
@@ -409,6 +415,7 @@ export class CheckpointsService {
       'Only organizers can add booths.',
     );
 
+    const isStampStation = type === 'BOOTH' || type === 'SESSION';
     const created = await this.prisma.checkpoint.create({
       data: {
         name,
@@ -418,6 +425,7 @@ export class CheckpointsService {
         // Booths are usually revisited; gates and sessions are one scan each.
         allowMultipleScans: dto.allowMultipleScans ?? type === 'BOOTH',
         requireMainEntry: type === 'MAIN_ENTRY' ? false : (dto.requireMainEntry ?? false),
+        requiredForCertification: isStampStation ? Boolean(dto.requiredForCertification) : false,
       },
       include: { event: { select: { title: true } } },
     });
@@ -476,6 +484,7 @@ export class CheckpointsService {
       type?: StaffCheckpointDto['type'];
       allowMultipleScans?: boolean;
       requireMainEntry?: boolean;
+      requiredForCertification?: boolean;
     } = {};
 
     if (dto.name !== undefined) {
@@ -519,6 +528,14 @@ export class CheckpointsService {
     }
     if (finalType === 'MAIN_ENTRY') {
       data.requireMainEntry = false;
+    }
+    const isStampStation = finalType === 'BOOTH' || finalType === 'SESSION';
+    if (dto.requiredForCertification !== undefined) {
+      data.requiredForCertification = isStampStation
+        ? Boolean(dto.requiredForCertification)
+        : false;
+    } else if (!isStampStation) {
+      data.requiredForCertification = false;
     }
 
     const updated = await this.prisma.checkpoint.update({
@@ -586,6 +603,7 @@ export class CheckpointsService {
         parentId: parent.id,
         allowMultipleScans: dto.allowMultipleScans ?? parent.allowMultipleScans,
         requireMainEntry: parent.requireMainEntry,
+        requiredForCertification: Boolean(dto.requiredForCertification),
       },
       include: { event: { select: { title: true } } },
     });

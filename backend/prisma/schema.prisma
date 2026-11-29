@@ -239,9 +239,10 @@ model Checkpoint {
   name               String
   location           String?
   type               CheckpointType @default(MAIN_ENTRY)
-  allowMultipleScans Boolean        @default(false)
-  requireMainEntry   Boolean        @default(false)
-  isActive           Boolean        @default(true)
+  allowMultipleScans       Boolean        @default(false)
+  requireMainEntry         Boolean        @default(false)
+  requiredForCertification Boolean        @default(false)
+  isActive                 Boolean        @default(true)
   deletedAt          DateTime?
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt

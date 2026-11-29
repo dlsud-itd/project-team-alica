@@ -642,7 +642,9 @@
 
           <!-- Add Booth Inline Form -->
           <div class="builder-card">
-            <div class="builder-card-title">Add Booth or Activity Station</div>
+            <div class="builder-card-title">
+              {{ editingBoothIndex() !== null ? 'Edit Booth or Activity Station' : 'Add Booth or Activity Station' }}
+            </div>
             @if (boothError()) {
               <div class="builder-error">{{ boothError() }}</div>
             }
@@ -687,10 +689,25 @@
                 />
                 <span class="checkbox-text">Allow Multiple Scans at Booth</span>
               </label>
+              <label class="checkbox-card small">
+                <input
+                  id="wizard-booth-cert-checkbox"
+                  type="checkbox"
+                  [checked]="boothRequiredForCertification()"
+                  (change)="boothRequiredForCertification.set($any($event.target).checked)"
+                  class="custom-checkbox"
+                />
+                <span class="checkbox-text">Required for Certification</span>
+              </label>
             </div>
             <div class="builder-actions-row right">
+              @if (editingBoothIndex() !== null) {
+                <button type="button" class="btn-builder-cancel" (click)="cancelBoothEdit()">
+                  Cancel
+                </button>
+              }
               <button type="button" class="btn-builder-add" (click)="addBooth()">
-                Add Booth
+                {{ editingBoothIndex() !== null ? 'Save Booth' : 'Add Booth' }}
               </button>
             </div>
           </div>
@@ -715,6 +732,11 @@
                       <div class="item-primary-row">
                         <span class="item-type-tag booth">Booth</span>
                         <strong class="item-name">{{ booth.name }}</strong>
+                        @if (booth.requiredForCertification) {
+                          <span class="item-cert-badge required">Required for Certification</span>
+                        } @else {
+                          <span class="item-cert-badge optional">Optional</span>
+                        }
                       </div>
                       <div class="item-secondary-row">
                         <span class="item-loc">{{ booth.location || 'Location not specified' }}</span>
@@ -723,17 +745,27 @@
                         }
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      class="btn-item-remove"
-                      (click)="removeBooth(i)"
-                      [attr.aria-label]="'Remove booth ' + booth.name"
-                    >
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true">
-                        <line x1="18" y1="6" x2="6" y2="18"></line>
-                        <line x1="6" y1="6" x2="18" y2="18"></line>
-                      </svg>
-                    </button>
+                    <div class="item-card-actions">
+                      <button
+                        type="button"
+                        class="btn-item-edit"
+                        (click)="editBooth(i)"
+                        [attr.aria-label]="'Edit booth ' + booth.name"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-item-remove"
+                        (click)="removeBooth(i)"
+                        [attr.aria-label]="'Remove booth ' + booth.name"
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true">
+                          <line x1="18" y1="6" x2="6" y2="18"></line>
+                          <line x1="6" y1="6" x2="18" y2="18"></line>
+                        </svg>
+                      </button>
+                    </div>
                   </div>
                 }
               </div>
@@ -1128,6 +1160,7 @@
                       <span class="sub-text">
                         {{ booth.location || 'Location not specified' }}
                         {{ booth.requireMainEntry ? '• Requires entry gate' : '' }}
+                        • {{ booth.requiredForCertification ? 'Required for Certification' : 'Optional' }}
                       </span>
                     </li>
                   }

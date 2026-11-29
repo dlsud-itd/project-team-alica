@@ -115,6 +115,7 @@ export interface EventCheckpoint {
   type: string;
   allowMultipleScans: boolean;
   requireMainEntry: boolean;
+  requiredForCertification?: boolean;
   cooldownSeconds?: number;
   eventId: string;
   eventName: string;
@@ -165,6 +166,7 @@ export interface WizardBooth {
   location?: string;
   allowMultipleScans?: boolean;
   requireMainEntry?: boolean;
+  requiredForCertification?: boolean;
 }
 
 export interface WizardSpeaker {

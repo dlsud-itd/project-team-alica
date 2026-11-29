@@ -135,6 +135,16 @@
   color: #9a3412;
 }
 
+.rule-tag--cert-required {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.rule-tag--cert-optional {
+  background: #f1f5f9;
+  color: #475569;
+}
+
 .station-actions {
   display: flex;
   flex-wrap: wrap;

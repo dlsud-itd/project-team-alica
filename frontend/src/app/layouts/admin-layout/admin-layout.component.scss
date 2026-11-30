@@ -4,3 +4,29 @@
   background-color: var(--color-bg-page, #f1f5f3);
   overflow-x: auto;
 }
+
+.admin-tabs {
+  display: flex;
+  gap: 0.25rem;
+  width: min(1200px, 100%);
+  margin: 0 auto;
+  padding: 24px 24px 0;
+
+  a {
+    padding: 0.45rem 0.85rem;
+    border-radius: 999px;
+    color: #5d6864;
+    font-size: 0.72rem;
+    font-weight: 650;
+    text-decoration: none;
+
+    &:hover {
+      color: #14785f;
+    }
+
+    &.active {
+      color: #14785f;
+      background: #e6efeb;
+    }
+  }
+}

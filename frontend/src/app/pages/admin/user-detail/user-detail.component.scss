@@ -1,0 +1,37 @@
+.back-link {
+  display: inline-block;
+  margin-bottom: 0.8rem;
+  color: #14785f;
+  font-size: 0.7rem;
+  font-weight: 650;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.profile-avatar {
+  width: 48px;
+  height: 48px;
+  font-size: 1.2rem;
+}
+
+.page-header .badge-row {
+  margin-top: 0.4rem;
+}
+
+.section-empty {
+  margin: 0;
+  padding: 0 24px 20px;
+}
+
+.event-table a {
+  color: #14785f;
+  font-weight: 650;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}

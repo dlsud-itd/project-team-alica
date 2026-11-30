@@ -1,4 +1,8 @@
 <app-top-nav />
 <div class="page">
+  <nav class="admin-tabs" aria-label="Admin sections">
+    <a routerLink="/admin/dashboard" routerLinkActive="active">Event review</a>
+    <a routerLink="/admin/users" routerLinkActive="active">Users</a>
+  </nav>
   <router-outlet />
 </div>

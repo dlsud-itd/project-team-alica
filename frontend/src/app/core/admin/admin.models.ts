@@ -58,5 +58,6 @@ export interface AdminUserDetail extends AdminUser {
 
 export interface AdminUserUpdate {
   isAdmin?: boolean;
+  isActive?: boolean;
   mustChangePassword?: boolean;
 }

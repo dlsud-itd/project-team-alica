@@ -116,7 +116,7 @@
                   </td>
                   <td>
                     <div class="date-cell">
-                      <strong>{{ event.organizer_name }}</strong>
+                      <a class="organizer-link" [routerLink]="['/admin/users', event.organizer_id]">{{ event.organizer_name }}</a>
                       <small>{{ event.organizer_email }}</small>
                     </div>
                   </td>
@@ -217,7 +217,10 @@
         </div>
         <div>
           <dt>Organizer</dt>
-          <dd>{{ event.organizer_name }} · {{ event.organizer_email }}</dd>
+          <dd>
+            <a class="organizer-link" [routerLink]="['/admin/users', event.organizer_id]">{{ event.organizer_name }}</a>
+            · {{ event.organizer_email }}
+          </dd>
         </div>
         <div>
           <dt>Starts</dt>

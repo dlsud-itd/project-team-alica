@@ -122,3 +122,13 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+.organizer-link {
+  color: #14785f;
+  font-weight: 700;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}

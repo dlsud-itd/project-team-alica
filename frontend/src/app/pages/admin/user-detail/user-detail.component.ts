@@ -6,7 +6,7 @@ import { AdminUsersService } from '../../../core/admin/admin-users.service';
 import { AdminUserDetail, AdminUserUpdate } from '../../../core/admin/admin.models';
 import { AuthService } from '../../../core/auth/auth.service';
 
-type PendingAction = 'grant-admin' | 'revoke-admin' | 'force-reset' | 'cancel-reset';
+type PendingAction = 'grant-admin' | 'revoke-admin' | 'force-reset' | 'cancel-reset' | 'deactivate' | 'reactivate';
 
 const ACTIONS: Record<PendingAction, { title: string; body: string; confirm: string; change: AdminUserUpdate; done: string }> = {
   'grant-admin': {
@@ -22,6 +22,20 @@ const ACTIONS: Record<PendingAction, { title: string; body: string; confirm: str
     confirm: 'Remove admin',
     change: { isAdmin: false },
     done: 'no longer has admin access.',
+  },
+  deactivate: {
+    title: 'Deactivate this account?',
+    body: 'This user is signed out right away and cannot sign in until reactivated. Their events, tickets, and history stay as they are.',
+    confirm: 'Deactivate',
+    change: { isActive: false },
+    done: 'has been deactivated.',
+  },
+  reactivate: {
+    title: 'Reactivate this account?',
+    body: 'This user will be able to sign in again with their existing password.',
+    confirm: 'Reactivate',
+    change: { isActive: true },
+    done: 'can sign in again.',
   },
   'force-reset': {
     title: 'Require a new password?',

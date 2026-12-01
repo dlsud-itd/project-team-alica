@@ -47,6 +47,19 @@
           } @else {
             <button type="button" class="button button-secondary" (click)="ask('force-reset')">Require new password</button>
           }
+          @if (user.isActive) {
+            <button
+              type="button"
+              class="button button-danger"
+              [disabled]="isSelf()"
+              [title]="isSelf() ? 'You cannot deactivate your own account' : ''"
+              (click)="ask('deactivate')"
+            >
+              Deactivate
+            </button>
+          } @else {
+            <button type="button" class="button button-primary" (click)="ask('reactivate')">Reactivate</button>
+          }
         </div>
       </header>
 

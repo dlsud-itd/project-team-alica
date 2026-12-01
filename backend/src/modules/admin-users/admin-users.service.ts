@@ -53,6 +53,7 @@ export interface AdminUserDetailDto extends AdminUserListItemDto {
 
 export interface UpdateAdminUserDto {
   isAdmin?: boolean;
+  isActive?: boolean;
   mustChangePassword?: boolean;
 }
 
@@ -174,18 +175,19 @@ export class AdminUsersService {
     dto: UpdateAdminUserDto,
   ): Promise<AdminUserDetailDto> {
     this.assertAdmin(admin);
-    const { isAdmin, mustChangePassword } = dto ?? {};
-    if (isAdmin === undefined && mustChangePassword === undefined) {
+    const { isAdmin, isActive, mustChangePassword } = dto ?? {};
+    const flags = [isAdmin, isActive, mustChangePassword];
+    if (flags.every((f) => f === undefined)) {
       throw new BadRequestException('Nothing to update');
     }
-    if (
-      (isAdmin !== undefined && typeof isAdmin !== 'boolean') ||
-      (mustChangePassword !== undefined && typeof mustChangePassword !== 'boolean')
-    ) {
-      throw new BadRequestException('isAdmin and mustChangePassword must be true or false');
+    if (flags.some((f) => f !== undefined && typeof f !== 'boolean')) {
+      throw new BadRequestException('isAdmin, isActive and mustChangePassword must be true or false');
     }
     if (id === admin.id && isAdmin === false) {
       throw new BadRequestException('You cannot remove your own admin access');
+    }
+    if (id === admin.id && isActive === false) {
+      throw new BadRequestException('You cannot deactivate your own account');
     }
 
     const target = await this.prisma.user.findFirst({
@@ -203,6 +205,7 @@ export class AdminUsersService {
       where: { id },
       data: {
         ...(role ? { role } : {}),
+        ...(isActive !== undefined ? { isActive } : {}),
         ...(mustChangePassword !== undefined ? { mustChangePassword } : {}),
       },
     });

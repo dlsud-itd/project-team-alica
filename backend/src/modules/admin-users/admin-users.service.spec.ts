@@ -64,8 +64,9 @@ describe('AdminUsersService', () => {
     expect(u).toMatchObject({ isAdmin: false, organizedEventsCount: 2, staffedEventsCount: 1, ticketsCount: 4 });
   });
 
-  it('refuses to remove your own admin access', async () => {
+  it('refuses to remove your own admin access or deactivate yourself', async () => {
     await expect(service.update(admin, admin.id, { isAdmin: false })).rejects.toThrow(BadRequestException);
+    await expect(service.update(admin, admin.id, { isActive: false })).rejects.toThrow(BadRequestException);
     expect(prisma.user.update).not.toHaveBeenCalled();
   });
 
@@ -89,6 +90,16 @@ describe('AdminUsersService', () => {
     prisma.user.findFirst.mockResolvedValueOnce({ role: 'ADMIN' }).mockResolvedValueOnce(userRow());
     await service.update(admin, 'usr-1', { isAdmin: false });
     expect(prisma.user.update).toHaveBeenLastCalledWith({ where: { id: 'usr-1' }, data: { role: 'USER' } });
+  });
+
+  it('deactivates and reactivates an account', async () => {
+    prisma.user.findFirst.mockResolvedValueOnce({ role: 'USER' }).mockResolvedValueOnce(userRow({ isActive: false }));
+    await service.update(admin, 'usr-1', { isActive: false });
+    expect(prisma.user.update).toHaveBeenLastCalledWith({ where: { id: 'usr-1' }, data: { isActive: false } });
+
+    prisma.user.findFirst.mockResolvedValueOnce({ role: 'USER' }).mockResolvedValueOnce(userRow());
+    await service.update(admin, 'usr-1', { isActive: true });
+    expect(prisma.user.update).toHaveBeenLastCalledWith({ where: { id: 'usr-1' }, data: { isActive: true } });
   });
 
   it('flags a forced password change without touching the role', async () => {

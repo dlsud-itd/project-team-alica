@@ -63,6 +63,31 @@ export class HubComponent implements OnInit {
   readonly qrLoading = signal<boolean>(false);
   readonly copiedCode = signal<string | null>(null);
 
+  /** Current time, refreshed every minute so events move to Past once they end. */
+  private readonly now = signal(Date.now());
+  readonly showPast = signal(true);
+  readonly showPastOrganized = signal(true);
+
+  readonly upcomingRsvps = computed(() =>
+    this.rsvps()
+      .filter((r) => !this.hasEnded(r))
+      .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()),
+  );
+  readonly pastRsvps = computed(() =>
+    this.rsvps()
+      .filter((r) => this.hasEnded(r))
+      .sort((a, b) => new Date(b.endsAt).getTime() - new Date(a.endsAt).getTime()),
+  );
+
+  readonly upcomingOrganized = computed(() =>
+    this.organizedEvents().filter((e) => !this.hasOrganizedEnded(e)),
+  );
+  readonly pastOrganized = computed(() =>
+    this.organizedEvents()
+      .filter((e) => this.hasOrganizedEnded(e))
+      .sort((a, b) => new Date(b.ends_at).getTime() - new Date(a.ends_at).getTime()),
+  );
+
   // Booth stamp-card progress (keyed by ticket code)
   private readonly progressService = inject(AttendeeProgressService);
   private readonly destroyRef = inject(DestroyRef);
@@ -88,8 +113,8 @@ export class HubComponent implements OnInit {
   readonly staffingError = signal('');
 
   // Counts
-  readonly attendingCount = computed(() => this.rsvps().length);
-  readonly organizingCount = computed(() => this.organizedEvents().length);
+  readonly attendingCount = computed(() => this.upcomingRsvps().length);
+  readonly organizingCount = computed(() => this.upcomingOrganized().length);
   /** Assigned stations grouped into one entry per event, in the order the API returned them. */
   readonly staffingEvents = computed(() => {
     const groups = new Map<string, { eventId: string; eventName: string; stations: StaffCheckpoint[] }>();
@@ -120,6 +145,8 @@ export class HubComponent implements OnInit {
 
   ngOnInit(): void {
     this.destroyRef.onDestroy(() => this.stopProgressPoll());
+    const tick = interval(60000).subscribe(() => this.now.set(Date.now()));
+    this.destroyRef.onDestroy(() => tick.unsubscribe());
     this.loadAllData();
   }
 
@@ -162,6 +189,24 @@ export class HubComponent implements OnInit {
         this.staffingLoading.set(false);
       },
     });
+  }
+
+  private hasEnded(rsvp: AttendeeRsvp): boolean {
+    const end = new Date(rsvp.endsAt).getTime();
+    return !isNaN(end) && end < this.now();
+  }
+
+  togglePast(): void {
+    this.showPast.update((v) => !v);
+  }
+
+  private hasOrganizedEnded(event: OrganizerEvent): boolean {
+    const end = new Date(event.ends_at).getTime();
+    return !isNaN(end) && end < this.now();
+  }
+
+  togglePastOrganized(): void {
+    this.showPastOrganized.update((v) => !v);
   }
 
   setTab(tab: HubTab): void {

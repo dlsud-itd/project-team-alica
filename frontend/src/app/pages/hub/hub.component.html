@@ -71,7 +71,7 @@
     }
   </nav>
 
-  <!-- TAB 1: ATTENDING -->
+    <!-- TAB 1: ATTENDING -->
   @if (activeTab() === 'attending') {
     <section class="hub-section" aria-label="Attending events">
       @if (rsvpsLoading()) {
@@ -89,71 +89,108 @@
           <a routerLink="/events" class="btn-primary">Browse Events</a>
         </div>
       } @else {
-        <div class="cards-grid">
-          @for (rsvp of rsvps(); track rsvp.ticketCode) {
-            <article class="hub-card">
-              <div class="card-header">
-                <span class="badge-category">{{ rsvp.categoryLabel }}</span>
+        <ng-template #rsvpCard let-rsvp let-past="past">
+          <article class="hub-card" [class.is-past]="past">
+            <div class="card-header">
+              <span class="badge-category">{{ rsvp.categoryLabel }}</span>
+              @if (past) {
+                <span class="badge-status" data-status="Ended">Ended</span>
+              } @else {
                 <span class="badge-status" [attr.data-status]="rsvp.status">{{ rsvp.status }}</span>
-              </div>
-
-              <h2 class="card-title">{{ rsvp.eventName }}</h2>
-
-              <div class="meta-row">
-                <svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <polyline points="12 6 12 12 16 14"></polyline>
-                </svg>
-                <span>{{ rsvp.startsAt | date:'MMM d, y • h:mm a' }}</span>
-              </div>
-
-              <div class="meta-row">
-                <svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
-                  <circle cx="12" cy="10" r="3"></circle>
-                </svg>
-                <span>{{ rsvp.venue }}</span>
-              </div>
-
-              <div class="ticket-bar">
-                <span class="ticket-label">Ticket Pass</span>
-                <div class="ticket-code-pill">
-                  <span class="code-text">{{ rsvp.ticketCode }}</span>
-                  <button type="button" class="btn-copy" (click)="copyTicketCode(rsvp.ticketCode)" title="Copy ticket code">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                    </svg>
-                  </button>
-                </div>
-              </div>
-
-              @if (progressByTicket()[rsvp.ticketCode]; as progress) {
-                @if (progress.totalCount > 0) {
-                  <app-stamp-card class="card-progress" [progress]="progress" [compact]="true" />
-                }
               }
+            </div>
 
-              <div class="card-actions">
-                <button type="button" class="btn-primary-outline" (click)="openQrPass(rsvp)">
+            <h2 class="card-title">{{ rsvp.eventName }}</h2>
+
+            <div class="meta-row">
+              <svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polyline points="12 6 12 12 16 14"></polyline>
+              </svg>
+              <span>{{ rsvp.startsAt | date:'MMM d, y • h:mm a' }}</span>
+            </div>
+
+            <div class="meta-row">
+              <svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
+                <circle cx="12" cy="10" r="3"></circle>
+              </svg>
+              <span>{{ rsvp.venue }}</span>
+            </div>
+
+            <div class="ticket-bar">
+              <span class="ticket-label">Ticket Pass</span>
+              <div class="ticket-code-pill">
+                <span class="code-text">{{ rsvp.ticketCode }}</span>
+                <button type="button" class="btn-copy" (click)="copyTicketCode(rsvp.ticketCode)" title="Copy ticket code">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="3" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="14" width="7" height="7"></rect>
-                    <rect x="3" y="14" width="7" height="7"></rect>
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                   </svg>
-                  <span>View Pass</span>
                 </button>
-                <a [routerLink]="['/events', rsvp.eventSlug || rsvp.eventId]" [queryParams]="{ passport: 'true' }" class="btn-secondary-link">Full Details</a>
               </div>
-            </article>
-          }
-        </div>
+            </div>
+
+            @if (progressByTicket()[rsvp.ticketCode]; as progress) {
+              @if (progress.totalCount > 0) {
+                <app-stamp-card class="card-progress" [progress]="progress" [compact]="true" />
+              }
+            }
+
+            <div class="card-actions">
+              <button type="button" class="btn-primary-outline" (click)="openQrPass(rsvp)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="7" height="7"></rect>
+                  <rect x="14" y="3" width="7" height="7"></rect>
+                  <rect x="14" y="14" width="7" height="7"></rect>
+                  <rect x="3" y="14" width="7" height="7"></rect>
+                </svg>
+                <span>View Pass</span>
+              </button>
+              <a [routerLink]="['/events', rsvp.eventSlug || rsvp.eventId]" [queryParams]="{ passport: 'true' }" class="btn-secondary-link">Full Details</a>
+            </div>
+          </article>
+        </ng-template>
+
+        @if (upcomingRsvps().length > 0) {
+          <div class="cards-grid">
+            @for (rsvp of upcomingRsvps(); track rsvp.ticketCode) {
+              <ng-container *ngTemplateOutlet="rsvpCard; context: { $implicit: rsvp, past: false }" />
+            }
+          </div>
+        } @else {
+          <p class="no-upcoming">No upcoming events. Browse the Events page to claim a new pass.</p>
+        }
+
+        @if (pastRsvps().length > 0) {
+          <div class="past-section">
+            <button
+              type="button"
+              class="past-toggle"
+              [attr.aria-expanded]="showPast()"
+              (click)="togglePast()"
+            >
+              <svg class="past-chevron" [class.open]="showPast()" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+              <span>Archived events</span>
+              <span class="count-pill">{{ pastRsvps().length }}</span>
+            </button>
+
+            @if (showPast()) {
+              <div class="cards-grid past-grid">
+                @for (rsvp of pastRsvps(); track rsvp.ticketCode) {
+                  <ng-container *ngTemplateOutlet="rsvpCard; context: { $implicit: rsvp, past: true }" />
+                }
+              </div>
+            }
+          </div>
+        }
       }
     </section>
   }
 
-  <!-- TAB 2: ORGANIZING -->
+    <!-- TAB 2: ORGANIZING -->
   @if (activeTab() === 'organizing') {
     <section class="hub-section" aria-label="Organized events">
       @if (organizedLoading()) {
@@ -174,73 +211,114 @@
           <button type="button" class="btn-primary" (click)="openCreateModal()">Create Your First Event</button>
         </div>
       } @else {
-        <div class="cards-grid">
-          @for (event of organizedEvents(); track event.id) {
-            <article class="hub-card organizer-card">
-              <div class="card-header">
-                <span class="badge-visibility" [class.badge-private]="event.is_private">
-                  {{ event.is_private ? 'Private Event' : 'Public Event' }}
-                </span>
-                <span class="badge-status" [attr.data-status]="event.approval_status">{{ event.approval_status }}</span>
-              </div>
+        <ng-template #organizerCard let-ev let-past="past">
+          <article class="hub-card organizer-card" [class.is-past]="past">
+            <div class="card-header">
+              <span class="badge-visibility" [class.badge-private]="ev.is_private">
+                {{ ev.is_private ? 'Private Event' : 'Public Event' }}
+              </span>
+              @if (past) {
+                <span class="badge-status" data-status="Ended">Ended</span>
+              } @else {
+                <span class="badge-status" [attr.data-status]="ev.approval_status">{{ ev.approval_status }}</span>
+              }
+            </div>
 
-              <h2 class="card-title">{{ event.name }}</h2>
+            <h2 class="card-title">{{ ev.name }}</h2>
 
-              <div class="meta-row">
-                <svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <polyline points="12 6 12 12 16 14"></polyline>
-                </svg>
-                <span>{{ event.starts_at | date:'MMM d, y • h:mm a' }}</span>
-              </div>
+            <div class="meta-row">
+              <svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polyline points="12 6 12 12 16 14"></polyline>
+              </svg>
+              <span>{{ ev.starts_at | date:'MMM d, y • h:mm a' }}</span>
+            </div>
 
-              <div class="meta-row">
-                <svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
-                  <circle cx="12" cy="10" r="3"></circle>
-                </svg>
-                <span>{{ event.venue }}</span>
-              </div>
+            <div class="meta-row">
+              <svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
+                <circle cx="12" cy="10" r="3"></circle>
+              </svg>
+              <span>{{ ev.venue }}</span>
+            </div>
 
-              @if (event.approval_status === 'Pending' && !event.is_private) {
+            @if (!past) {
+              @if (ev.approval_status === 'Pending' && !ev.is_private) {
                 <div class="review-note" data-status="Pending" role="status">
                   <strong>Waiting for admin review</strong>
                   <p>This event will appear on the Events page once an admin approves it.</p>
                 </div>
-              } @else if (event.review_notes) {
-                <div class="review-note" [attr.data-status]="event.approval_status">
-                  <strong>{{ event.approval_status === 'Rejected' ? 'Rejected by admin' : 'Admin note' }}</strong>
-                  <p>{{ event.review_notes }}</p>
-                  @if (event.reviewed_at) {
-                    <small>Reviewed {{ event.reviewed_at | date:'MMM d, y • h:mm a' }}</small>
+              } @else if (ev.review_notes) {
+                <div class="review-note" [attr.data-status]="ev.approval_status">
+                  <strong>{{ ev.approval_status === 'Rejected' ? 'Rejected by admin' : 'Admin note' }}</strong>
+                  <p>{{ ev.review_notes }}</p>
+                  @if (ev.reviewed_at) {
+                    <small>Reviewed {{ ev.reviewed_at | date:'MMM d, y • h:mm a' }}</small>
                   }
                 </div>
-              } @else if (event.approval_status === 'Rejected') {
+              } @else if (ev.approval_status === 'Rejected') {
                 <div class="review-note" data-status="Rejected">
                   <strong>Rejected by admin</strong>
                   <p>No reason was given. Edit the event details or contact an admin.</p>
                 </div>
               }
+            }
 
-              <div class="stats-row">
-                <div class="stat-item">
-                  <span class="stat-number">{{ event.registrations_count }}</span>
-                  <span class="stat-label">Registrants</span>
-                </div>
-                <div class="stat-item">
-                  <span class="stat-number">{{ event.checkpoints_count || 0 }}</span>
-                  <span class="stat-label">Stations</span>
-                </div>
+            <div class="stats-row">
+              <div class="stat-item">
+                <span class="stat-number">{{ ev.registrations_count }}</span>
+                <span class="stat-label">Registrants</span>
               </div>
+              <div class="stat-item">
+                <span class="stat-number">{{ ev.checkpoints_count || 0 }}</span>
+                <span class="stat-label">Stations</span>
+              </div>
+            </div>
 
-              <div class="card-actions">
-                <a [routerLink]="['/organizer/events', event.id, 'overview']" class="btn-primary-outline">Workspace</a>
-                <a [routerLink]="['/organizer/events', event.id, 'guests']" class="btn-secondary-link">Guests</a>
-                <a [routerLink]="['/organizer/events', event.id, 'scanner']" class="btn-secondary-link">Scanner</a>
+            <div class="card-actions">
+              <a [routerLink]="['/organizer/events', ev.id, 'overview']" class="btn-primary-outline">Workspace</a>
+              <a [routerLink]="['/organizer/events', ev.id, 'guests']" class="btn-secondary-link">Guests</a>
+              @if (!past) {
+                <a [routerLink]="['/organizer/events', ev.id, 'scanner']" class="btn-secondary-link">Scanner</a>
+              }
+            </div>
+          </article>
+        </ng-template>
+
+        @if (upcomingOrganized().length > 0) {
+          <div class="cards-grid">
+            @for (ev of upcomingOrganized(); track ev.id) {
+              <ng-container *ngTemplateOutlet="organizerCard; context: { $implicit: ev, past: false }" />
+            }
+          </div>
+        } @else {
+          <p class="no-upcoming">No upcoming events. Create a new one to get started.</p>
+        }
+
+        @if (pastOrganized().length > 0) {
+          <div class="past-section">
+            <button
+              type="button"
+              class="past-toggle"
+              [attr.aria-expanded]="showPastOrganized()"
+              (click)="togglePastOrganized()"
+            >
+              <svg class="past-chevron" [class.open]="showPastOrganized()" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+              <span>Archived events</span>
+              <span class="count-pill">{{ pastOrganized().length }}</span>
+            </button>
+
+            @if (showPastOrganized()) {
+              <div class="cards-grid past-grid">
+                @for (ev of pastOrganized(); track ev.id) {
+                  <ng-container *ngTemplateOutlet="organizerCard; context: { $implicit: ev, past: true }" />
+                }
               </div>
-            </article>
-          }
-        </div>
+            }
+          </div>
+        }
       }
     </section>
   }

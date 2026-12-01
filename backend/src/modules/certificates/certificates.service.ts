@@ -1043,6 +1043,7 @@ export class CertificatesService {
             },
           },
         ],
+        event: { deletedAt: null },
       },
       orderBy: { issuedAt: 'desc' },
     });

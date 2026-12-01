@@ -151,6 +151,7 @@
                     [progress]="progress"
                     [stamps]="passportStamps()"
                     [compact]="false"
+                    [certificateEarned]="certificateStatus()?.state === 'READY'"
                   />
                 }
                 <app-event-certificate-card
@@ -678,5 +679,11 @@
         }
       </div>
     </div>
+  }
+  @if (celebration() && event(); as ev) {
+    <app-celebration-dialog
+      [eventName]="ev.title"
+      (dismissed)="celebration.set(false)"
+    />
   }
 </div>

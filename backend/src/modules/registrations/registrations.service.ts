@@ -154,6 +154,7 @@ export class RegistrationsService {
     const ticket = await this.prisma.ticket.findFirst({
       where: {
         OR: [{ userId: user.id }, { email: user.email }],
+        event: { deletedAt: null },
       },
       include: {
         event: { select: { title: true } },
@@ -187,6 +188,7 @@ export class RegistrationsService {
     const tickets = await this.prisma.ticket.findMany({
       where: {
         OR: [{ userId: user.id }, { email: user.email }],
+        event: { deletedAt: null },
       },
       include: {
         event: true,

@@ -18,20 +18,22 @@
   </div>
 
   @if (compact() && certification().hasRequiredBooths) {
-    <div class="compact-cert-row" [class.eligible]="certification().eligible">
+    <div class="compact-cert-row" [class.eligible]="certification().eligible || certificateEarned()">
       <span class="compact-cert-text">
         {{
-          certification().eligible
-            ? 'Certification requirements fulfilled (' +
-              certification().requiredVisitedCount +
-              '/' +
-              certification().requiredTotalCount +
-              ' required)'
-            : 'Certification: ' +
-              certification().requiredVisitedCount +
-              ' of ' +
-              certification().requiredTotalCount +
-              ' required'
+          certificateEarned()
+            ? 'Certificate earned'
+            : certification().eligible
+              ? 'Certification requirements fulfilled (' +
+                certification().requiredVisitedCount +
+                '/' +
+                certification().requiredTotalCount +
+                ' required)'
+              : 'Certification: ' +
+                certification().requiredVisitedCount +
+                ' of ' +
+                certification().requiredTotalCount +
+                ' required'
         }}
       </span>
     </div>
@@ -41,19 +43,19 @@
     @let cert = certification();
 
     <!-- Certification Progress & Eligibility Summary -->
-    <div class="cert-summary-card" [class.is-eligible]="cert.eligible" [class.is-open]="!cert.hasRequiredBooths">
+    <div class="cert-summary-card" [class.is-eligible]="cert.eligible || certificateEarned()" [class.is-open]="!cert.hasRequiredBooths">
       <div class="cert-summary-head">
         <div class="cert-summary-title-group">
           <span class="cert-eyebrow">Certification Status</span>
           <span class="cert-progress-label">{{ certificationLabel() }}</span>
         </div>
 
-        @if (cert.eligible) {
+        @if (cert.eligible || certificateEarned()) {
           <span class="cert-status-pill eligible">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
               <polyline points="20 6 9 17 4 12"></polyline>
             </svg>
-            <span>{{ cert.hasRequiredBooths ? 'Eligible for Certification' : 'No Required Booths · Eligible' }}</span>
+            {{ certificateEarned() ? 'Certificate Earned' : cert.hasRequiredBooths ? 'Eligible for Certification' : 'No Required Booths · Eligible' }}
           </span>
         } @else {
           <span class="cert-status-pill pending">

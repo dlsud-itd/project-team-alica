@@ -133,7 +133,7 @@
 
             @if (progressByTicket()[rsvp.ticketCode]; as progress) {
               @if (progress.totalCount > 0) {
-                <app-stamp-card class="card-progress" [progress]="progress" [compact]="true" />
+                <app-stamp-card class="card-progress" [progress]="progress" [compact]="true" [certificateEarned]="certifiedEventIds().has(rsvp.eventId)" />
               }
             }
 
@@ -415,10 +415,71 @@
         </div>
 
         <p class="modal-instruction">Present this pass at venue gates and session stations for instant check-in.</p>
+
+        @if (requirementsReopened(); as remaining) {
+          <p class="requirements-note" role="status">
+            A new required booth was added. {{ remaining }} more {{ remaining === 1 ? 'booth' : 'booths' }} to earn your certificate.
+          </p>
+        }
+
       </div>
 
       <div class="modal-footer">
         <button type="button" class="btn-secondary" (click)="closeQrPass()">Done</button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- REQUIREMENTS COMPLETE CELEBRATION -->
+@if (celebration(); as c) {
+  <div class="modal-backdrop celebrate-backdrop" (click)="dismissCelebration()">
+    <div
+      class="modal-card celebrate-card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="celebrate-title"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="confetti" aria-hidden="true">
+        @for (p of confettiPieces; track $index) {
+          <span
+            class="confetti-piece"
+            [style.left.%]="p.left"
+            [style.animation-delay.s]="p.delay"
+            [style.animation-duration.s]="p.duration"
+            [style.background]="p.color"
+            [style.transform]="'rotate(' + p.rotate + 'deg)'"
+          ></span>
+        }
+      </div>
+
+      <div class="celebrate-trophy" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
+          <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
+          <path d="M4 22h16"></path>
+          <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path>
+          <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path>
+          <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
+        </svg>
+      </div>
+
+      <h3 id="celebrate-title" class="celebrate-title">Requirements complete!</h3>
+      <p class="celebrate-text" role="status">
+        You finished every required booth for <strong>{{ c.eventName }}</strong>. You're now eligible for your certificate.
+      </p>
+
+      <div class="celebrate-actions">
+        <a
+          routerLink="/profile"
+          fragment="certificates"
+          class="btn-primary"
+          (click)="dismissCelebration(); closeQrPass()"
+        >
+          View my certificate
+        </a>
+        <button type="button" class="btn-secondary" (click)="dismissCelebration()">Keep exploring</button>
       </div>
     </div>
   </div>

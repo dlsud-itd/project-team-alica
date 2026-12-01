@@ -25,6 +25,7 @@ describe('UserProfileComponent', () => {
     navigate: ReturnType<typeof vi.fn>;
   };
   let mockAuthService: {
+    user: ReturnType<typeof vi.fn>;
     changePassword: ReturnType<typeof vi.fn>;
     logout: ReturnType<typeof vi.fn>;
   };
@@ -67,6 +68,7 @@ describe('UserProfileComponent', () => {
       navigate: vi.fn().mockReturnValue(Promise.resolve(true)),
     };
     mockAuthService = {
+      user: vi.fn().mockReturnValue(null),
       changePassword: vi.fn().mockReturnValue(of({
         id: 'user-1',
         email: mockProfile.email,

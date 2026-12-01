@@ -497,7 +497,7 @@
                   id="new_password_input"
                   name="newPassword"
                   [(ngModel)]="newPassword"
-                  placeholder="At least 6 characters"
+                  placeholder="At least 8 characters"
                   autocomplete="new-password"
                   required />
             </div>
@@ -516,8 +516,9 @@
             <div class="modal-footer-actions">
               <button type="submit"
                   class="action-button primary-button"
-                  id="save_password_submit_btn">
-                Update Password
+                  id="save_password_submit_btn"
+                  [disabled]="isChangingPassword">
+                {{ isChangingPassword ? 'Updating…' : 'Update Password' }}
               </button>
               <button type="button"
                   class="action-button secondary-button"

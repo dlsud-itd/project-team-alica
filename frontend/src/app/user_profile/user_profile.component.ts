@@ -61,6 +61,7 @@ export class UserProfileComponent implements OnInit, OnDestroy {
   confirmPassword = '';
   passwordError = '';
   passwordSuccess = '';
+  isChangingPassword = false;
 
   // Face ID Biometric registration state
   readonly video = viewChild<ElementRef<HTMLVideoElement>>('video');
@@ -507,7 +508,11 @@ export class UserProfileComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  submitChangePassword(): void {
+    submitChangePassword(): void {
+    if (this.isChangingPassword) {
+      return;
+    }
+
     this.passwordError = '';
     this.passwordSuccess = '';
 
@@ -519,6 +524,12 @@ export class UserProfileComponent implements OnInit, OnDestroy {
 
     if (this.newPassword.length < 8) {
       this.passwordError = 'New password must be at least 8 characters long.';
+      this.cdr.markForCheck();
+      return;
+    }
+
+    if (this.currentPassword === this.newPassword) {
+      this.passwordError = 'New password must be different from your current password.';
       this.cdr.markForCheck();
       return;
     }
@@ -535,8 +546,12 @@ export class UserProfileComponent implements OnInit, OnDestroy {
       return;
     }
 
+    this.isChangingPassword = true;
+    this.cdr.markForCheck();
+
     this.auth.changePassword(this.currentPassword, this.newPassword).subscribe({
       next: () => {
+        this.isChangingPassword = false;
         this.passwordSuccess = 'Password updated successfully!';
         this.currentPassword = '';
         this.newPassword = '';
@@ -545,6 +560,7 @@ export class UserProfileComponent implements OnInit, OnDestroy {
         from(timer(1500)).subscribe(() => this.closeChangePassword());
       },
       error: (error: HttpErrorResponse) => {
+        this.isChangingPassword = false;
         const message = error.error?.message;
         this.passwordError = Array.isArray(message)
           ? message.join(', ')

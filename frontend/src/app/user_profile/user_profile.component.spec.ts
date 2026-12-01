@@ -1,6 +1,7 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, ParamMap, Router, convertToParamMap } from '@angular/router';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { UserProfileComponent } from './user_profile.component';
 import { UserProfileService } from './user_profile.service';
 import { AuthService } from '../core/auth/auth.service';
@@ -326,6 +327,59 @@ describe('UserProfileComponent', () => {
       );
       expect(component.passwordError).toBe('');
       expect(component.passwordSuccess).toBe('Password updated successfully!');
+    });
+
+    it('should reject a new password that matches the current one', () => {
+      fixture.detectChanges();
+      component.openChangePassword();
+
+      component.currentPassword = 'samepassword123';
+      component.newPassword = 'samepassword123';
+      component.confirmPassword = 'samepassword123';
+      component.submitChangePassword();
+
+      expect(component.passwordError).toBe(
+        'New password must be different from your current password.',
+      );
+      expect(mockAuthService.changePassword).not.toHaveBeenCalled();
+    });
+
+    it('should ignore a second submit while a request is in flight', () => {
+      const pending = new Subject();
+      mockAuthService.changePassword.mockReturnValueOnce(pending);
+      fixture.detectChanges();
+      component.openChangePassword();
+
+      component.currentPassword = 'oldpassword123';
+      component.newPassword = 'newpassword123';
+      component.confirmPassword = 'newpassword123';
+      component.submitChangePassword();
+      component.submitChangePassword();
+
+      expect(mockAuthService.changePassword).toHaveBeenCalledTimes(1);
+      expect(component.isChangingPassword).toBe(true);
+    });
+
+    it('should re-enable the form after a failed request', () => {
+      mockAuthService.changePassword.mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 400,
+              error: { message: 'Current password is incorrect' },
+            }),
+        ),
+      );
+      fixture.detectChanges();
+      component.openChangePassword();
+
+      component.currentPassword = 'wrongpassword';
+      component.newPassword = 'newpassword123';
+      component.confirmPassword = 'newpassword123';
+      component.submitChangePassword();
+
+      expect(component.passwordError).toBe('Current password is incorrect');
+      expect(component.isChangingPassword).toBe(false);
     });
 
     it('should clear the authenticated session and navigate home on signOut', () => {

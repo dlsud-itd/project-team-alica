@@ -16,10 +16,13 @@ import { StampCardComponent } from '../../../shared/stamp-card/stamp-card.compon
 import { EventCertificateCardComponent } from '../../../shared/event-certificate-card/event-certificate-card.component';
 import { AttendeeCertificateStatus } from '../../../core/certificates/certificate.models';
 import { CertificateService } from '../../../core/certificates/certificate.service';
+import { splitLocationAddress } from '../../../shared/utils/location-address.util';
+import { computeEventDays, normalizeScheduleDay } from '../../../shared/utils/schedule-days.util';
 import { environment } from '../../../../environments/environment';
 
 export interface EventScheduleItem {
   id: string;
+  day?: number;
   time: string;
   title: string;
   description: string;
@@ -70,6 +73,8 @@ export interface EventDetail {
   durationLabel: string;
   checkpointMode: string;
   scheduleDateLabel: string;
+  startDateIso?: string;
+  endDateIso?: string;
   schedule: EventScheduleItem[];
   speakers: EventSpeaker[];
   bannerImageUrl: string;
@@ -197,6 +202,64 @@ export class EventDetailsComponent implements OnInit {
     if (!ev || !user) return false;
     return (ev.registeredUserIds?.includes(user.id) ?? false) || !!this.userProgress();
   });
+
+  readonly selectedScheduleDay = signal(1);
+
+  readonly scheduleDays = computed(() => {
+    const ev = this.event();
+    if (!ev || ev.schedule.length === 0) return [];
+    const daysFromDates = computeEventDays(ev.startDateIso, ev.endDateIso);
+    const usedDays = Array.from(
+      new Set(ev.schedule.map((item) => normalizeScheduleDay(item.day))),
+    ).sort((a, b) => a - b);
+
+    return usedDays.map((dayNum) => {
+      const matched = daysFromDates.find((d) => d.day === dayNum);
+      return matched ?? { day: dayNum, label: `Day ${dayNum}`, shortLabel: `Day ${dayNum}` };
+    });
+  });
+
+  readonly activeScheduleDay = computed(() => {
+    const days = this.scheduleDays();
+    if (days.length === 0) return 1;
+    const current = this.selectedScheduleDay();
+    return days.some((d) => d.day === current) ? current : days[0].day;
+  });
+
+  readonly visibleSchedule = computed(() => {
+    const ev = this.event();
+    if (!ev) return [];
+    if (this.scheduleDays().length <= 1) return ev.schedule;
+    const active = this.activeScheduleDay();
+    return ev.schedule.filter((item) => normalizeScheduleDay(item.day) === active);
+  });
+
+  venueParts(venue: string): { primary: string; shortAddress: string } {
+    return splitLocationAddress(venue);
+  }
+
+  scheduleTypeLabel(type?: string): string {
+    switch (type) {
+      case 'KEYNOTE':
+        return 'Keynote';
+      case 'SESSION':
+        return 'Session';
+      case 'WORKSHOP':
+        return 'Workshop';
+      case 'PANEL':
+        return 'Panel';
+      case 'BREAK':
+        return 'Break';
+      case 'BOOTH':
+        return 'Booth';
+      case 'GATE':
+        return 'Check-in';
+      case 'OTHER':
+        return 'Program';
+      default:
+        return type ? type.charAt(0).toUpperCase() + type.slice(1).toLowerCase() : '';
+    }
+  }
 
   ngOnInit(): void {
     this.route.queryParamMap?.subscribe((params) => {

@@ -24,6 +24,17 @@
           (input)="formLocation.set($any($event.target).value)"
         />
       </label>
+      <label class="station-field">
+        <span>Short Address <em>(optional)</em></span>
+        <input
+          type="text"
+          class="sub-input"
+          maxlength="160"
+          placeholder="e.g. East Wing, 2nd Floor"
+          [value]="formShortAddress()"
+          (input)="formShortAddress.set($any($event.target).value)"
+        />
+      </label>
       @if (formTypeEditable()) {
         <label class="station-field">
           <span>Type</span>

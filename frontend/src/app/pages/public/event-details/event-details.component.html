@@ -208,26 +208,69 @@
               <span class="schedule-date-badge">{{ ev.scheduleDateLabel }}</span>
             </div>
 
-            <div class="timeline-container">
-              @for (item of ev.schedule; track item.id; let last = $last) {
-                <div class="timeline-item" [class.is-last]="last">
-                  <!-- Time Badge -->
-                  <div class="timeline-time-col">
+            @if (scheduleDays().length > 1) {
+              <div class="schedule-day-tabs" role="tablist" aria-label="Schedule days">
+                @for (d of scheduleDays(); track d.day) {
+                  <button
+                    type="button"
+                    role="tab"
+                    class="schedule-day-tab"
+                    [class.active]="activeScheduleDay() === d.day"
+                    [attr.aria-selected]="activeScheduleDay() === d.day"
+                    (click)="selectedScheduleDay.set(d.day)"
+                  >
+                    {{ d.label }}
+                  </button>
+                }
+              </div>
+            }
+
+            <div class="timeline-container" role="table" aria-label="Event Schedule">
+              <div class="timetable-head" role="row" aria-hidden="true">
+                <span class="timetable-col-time">Time</span>
+                <span class="timetable-col-session">Session</span>
+                <span class="timetable-col-loc">Location</span>
+              </div>
+
+              @for (item of visibleSchedule(); track item.id; let last = $last) {
+                <div
+                  class="timeline-item"
+                  [class.is-last]="last"
+                  [attr.data-type]="item.type"
+                  role="row"
+                >
+                  <!-- Time Column -->
+                  <div class="timeline-time-col" role="cell">
                     <span class="time-badge">{{ item.time }}</span>
                   </div>
 
-                  <!-- Event Details Card -->
-                  <div class="timeline-card">
-                    <h3 class="timeline-card-title">{{ item.title }}</h3>
-                    <p class="timeline-card-desc">{{ item.description }}</p>
+                  <!-- Session Details Column -->
+                  <div class="timeline-card" role="cell">
+                    <div class="timeline-card-header">
+                      <h3 class="timeline-card-title">{{ item.title }}</h3>
+                      @if (item.type) {
+                        <span class="timeline-type-pill" [attr.data-type]="item.type">
+                          {{ scheduleTypeLabel(item.type) }}
+                        </span>
+                      }
+                    </div>
+                    @if (item.description) {
+                      <p class="timeline-card-desc">{{ item.description }}</p>
+                    }
+                  </div>
+
+                  <!-- Location Column -->
+                  <div class="timeline-loc-col" role="cell">
                     @if (item.location) {
                       <span class="timeline-card-loc">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="loc-pin" aria-hidden="true">
                           <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
                           <circle cx="12" cy="10" r="3"></circle>
                         </svg>
-                        {{ item.location }}
+                        <span>{{ item.location }}</span>
                       </span>
+                    } @else {
+                      <span class="timeline-loc-empty">—</span>
                     }
                   </div>
                 </div>
@@ -301,8 +344,8 @@
                   <circle cx="12" cy="10" r="3"></circle>
                 </svg>
                 <div class="sidebar-meta-text">
-                  <strong>{{ ev.venue }}</strong>
-                  <span>On-site Checkpoint Entry</span>
+                  <strong>{{ venueParts(ev.venue).primary }}</strong>
+                  <span>{{ venueParts(ev.venue).shortAddress || 'On-site Checkpoint Entry' }}</span>
                 </div>
               </div>
 

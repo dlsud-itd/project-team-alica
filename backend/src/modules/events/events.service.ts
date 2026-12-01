@@ -128,6 +128,7 @@ export interface EventResponseDto {
 
 export interface EventScheduleItemDto {
   id: string;
+  day?: number;
   time: string;
   title: string;
   description: string;
@@ -1216,10 +1217,19 @@ export class EventsService {
       year: 'numeric',
     });
 
-    const scheduleDateLabel = start.toLocaleDateString('en-US', {
-      month: 'long',
-      day: 'numeric',
-    });
+    const sameDay =
+      start.getFullYear() === end.getFullYear() &&
+      start.getMonth() === end.getMonth() &&
+      start.getDate() === end.getDate();
+
+    const scheduleDateLabel = sameDay
+      ? start.toLocaleDateString('en-US', {
+          month: 'long',
+          day: 'numeric',
+        })
+      : start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear()
+        ? `${start.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} – ${end.getDate()}`
+        : `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
 
     const timeLabel = `${start.toLocaleTimeString('en-US', {
       hour: 'numeric',
@@ -1319,7 +1329,7 @@ export class EventsService {
           id: 'sch-devcon-3',
           time: '01:00 PM',
           title: 'UX & Frontend Design Studio',
-          description: 'Interactive hand-on wireframing workshop',
+          description: 'Interactive hands-on wireframing workshop',
           type: 'WORKSHOP',
           location: 'Function Room 4',
           checkpointId: 'chk-devcon-workshop',

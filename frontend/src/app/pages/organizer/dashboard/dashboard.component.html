@@ -483,6 +483,16 @@
           />
         </div>
 
+        <div class="form-group">
+          <label for="event-short-address">Short Address</label>
+          <input
+            id="event-short-address"
+            type="text"
+            formControlName="short_address"
+            placeholder="e.g. DLSU-D Campus, Dasmariñas, Cavite"
+          />
+        </div>
+
         <div class="form-group span-full">
           <app-category-tag-selector
             [category]="editForm.controls.category.value"

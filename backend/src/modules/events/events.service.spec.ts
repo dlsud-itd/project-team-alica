@@ -956,8 +956,8 @@ describe('EventsService', () => {
       const res = await service.create(dynamicOrganizer, {
         name: 'Hackathon 2026',
         venue: 'Gym',
-        starts_at: '2026-12-01T08:00:00Z',
-        ends_at: '2026-12-01T17:00:00Z',
+        starts_at: '2099-12-01T08:00:00Z',
+        ends_at: '2099-12-01T17:00:00Z',
         capacity: 100,
         organizerEmails: ['co1@example.com'],
       });

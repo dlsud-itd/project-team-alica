@@ -13,20 +13,27 @@
   padding: 24px 24px 0;
 
   a {
-    padding: 0.45rem 0.85rem;
+    padding: 6px 14px;
     border-radius: 999px;
-    color: #5d6864;
-    font-size: 0.72rem;
-    font-weight: 650;
+    color: #5f5e5a;
+    font-size: 13px;
+    font-weight: 600;
     text-decoration: none;
 
     &:hover {
-      color: #14785f;
+      color: #0f6e56;
     }
 
     &.active {
-      color: #14785f;
-      background: #e6efeb;
+      color: #0f6e56;
+      background: #e1f5ee;
     }
+  }
+}
+
+// Line up with the page content's mobile gutter.
+@media (max-width: 640px) {
+  .admin-tabs {
+    padding: 16px 16px 0;
   }
 }

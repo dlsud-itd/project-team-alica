@@ -9,7 +9,7 @@
     </header>
 
     @if (error()) {
-      <div class="notice" role="alert">
+      <div class="notice notice-error" role="alert">
         <span>{{ error() }}</span>
         <button type="button" class="button button-secondary" (click)="load()">Retry</button>
       </div>
@@ -115,16 +115,16 @@
                   <td>
                     <div class="badge-row">
                       @if (user.isAdmin) {
-                        <span class="approval-badge approval-approved">Admin</span>
+                        <span class="access access-admin">Admin</span>
                       }
                       @if (!user.isActive) {
-                        <span class="approval-badge approval-rejected">Inactive</span>
+                        <span class="access access-inactive">Inactive</span>
                       }
                       @if (user.mustChangePassword) {
-                        <span class="approval-badge approval-pending">Password reset</span>
+                        <span class="access access-reset" title="Has a temporary password and must set a new one at next sign-in">Must change password</span>
                       }
                       @if (user.isActive && !user.isAdmin && !user.mustChangePassword) {
-                        <span class="muted">Standard</span>
+                        <span class="access">Standard</span>
                       }
                     </div>
                   </td>

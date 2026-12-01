@@ -24,8 +24,15 @@ export class AdminDashboard {
   private readonly adminEvents = inject(AdminEventsService);
 
   constructor() {
+    this.load();
+  }
+
+  readonly loadError = signal('');
+
+  load(): void {
+    this.loadError.set('');
     this.adminEvents.loadEvents().subscribe({
-      error: () => this.notice.set('Could not load events. Please try again later.'),
+      error: () => this.loadError.set('Could not load events. Please try again.'),
     });
   }
 

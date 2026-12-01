@@ -3,7 +3,7 @@
     <header class="page-header">
       <div>
         <p class="eyebrow">ADMIN CONSOLE</p>
-        <h1>Admin: Event Review</h1>
+        <h1>Event review</h1>
         <p class="subtitle">Review organizer submissions and oversee every event on the platform.</p>
       </div>
       <div class="header-actions">
@@ -11,6 +11,13 @@
         <a class="button button-secondary button-create" routerLink="/events">View public events</a>
       </div>
     </header>
+
+    @if (loadError()) {
+      <div class="notice notice-error" role="alert">
+        <span>{{ loadError() }}</span>
+        <button type="button" class="button button-secondary" (click)="load()">Retry</button>
+      </div>
+    }
 
     @if (notice()) {
       <div class="notice" role="status">
@@ -152,7 +159,7 @@
         </div>
       } @else {
         <div class="empty-state">
-          <span aria-hidden="true">{{ activeTab() === 'Pending' ? '✓' : '⌕' }}</span>
+          <span aria-hidden="true">{{ eventsLoaded() && activeTab() === 'Pending' ? '✓' : '⌕' }}</span>
           <h3>
             @if (!eventsLoaded()) {
               Loading events…
@@ -164,13 +171,15 @@
               No {{ activeTab() === 'All' ? '' : activeTab().toLowerCase() }} events
             }
           </h3>
-          <p>
-            {{
-              activeTab() === 'Pending' && !searchControl.value
-                ? 'New organizer submissions will appear here for review.'
-                : 'Try a different search or status tab.'
-            }}
-          </p>
+          @if (eventsLoaded()) {
+            <p>
+              {{
+                activeTab() === 'Pending' && !searchControl.value
+                  ? 'New organizer submissions will appear here for review.'
+                  : 'Try a different search or status tab.'
+              }}
+            </p>
+          }
         </div>
       }
     </section>
@@ -204,6 +213,9 @@
         @if (event.reviewed_at) {
           <small>Last reviewed {{ event.reviewed_at | date: 'MMM d, y, h:mm a' }}</small>
         }
+        <a class="organizer-link preview-link" [routerLink]="['/events', event.id]" target="_blank" rel="noopener">
+          Open full preview ↗
+        </a>
       </div>
 
       <dl class="detail-list">

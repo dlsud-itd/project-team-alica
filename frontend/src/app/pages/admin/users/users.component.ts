@@ -30,8 +30,8 @@ export class AdminUsers {
 
   readonly tabs = Object.keys(TAB_FILTERS) as UserTab[];
   readonly pageSize = 10;
-  readonly users = signal<AdminUser[]>([]);
-  readonly loaded = signal(false);
+  readonly users = this.adminUsers.users;
+  readonly loaded = this.adminUsers.usersLoaded;
   readonly error = signal('');
   readonly activeTab = signal<UserTab>('All');
   readonly currentPage = signal(1);
@@ -50,14 +50,7 @@ export class AdminUsers {
   load(): void {
     this.error.set('');
     this.adminUsers.list().subscribe({
-      next: (users) => {
-        this.users.set(users);
-        this.loaded.set(true);
-      },
-      error: () => {
-        this.loaded.set(true);
-        this.error.set('Could not load users. Please try again.');
-      },
+      error: () => this.error.set('Could not load users. Please try again.'),
     });
   }
 

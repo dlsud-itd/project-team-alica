@@ -1046,3 +1046,45 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   letter-spacing: 0.04em;
 }
+
+/* Profile Photo popup */
+.avatar-dialog {
+  max-width: 400px;
+}
+
+.avatar-preview-frame {
+  width: 160px;
+  height: 160px;
+  margin: 0 auto;
+  border-radius: 50%;
+  border: 3px solid #e2e8f0;
+  background: #064e3b;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.avatar-preview-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar-preview-initials {
+  font-size: 3rem;
+  font-weight: 700;
+}
+
+.avatar-preview-caption {
+  margin: 0.25rem 0 0;
+  text-align: center;
+  font-size: 0.82rem;
+  color: #64748b;
+}
+
+.avatar-actions {
+  flex-wrap: wrap;
+  justify-content: center;
+}

@@ -40,6 +40,7 @@ export interface TicketProfileDto {
   firstName: string;
   lastName: string;
   email: string;
+  avatarUrl?: string;
   phoneNumber: string;
   role: string;
   status: string;
@@ -161,6 +162,11 @@ export class RegistrationsService {
       },
       orderBy: { createdAt: 'desc' },
     });
+    const account = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { avatarUrl: true },
+    });
+    const avatarUrl = account?.avatarUrl ?? undefined;
 
     if (ticket) {
       return this.toTicketProfile(ticket);
@@ -174,6 +180,7 @@ export class RegistrationsService {
       firstName: nameParts[0] ?? '',
       lastName: nameParts.slice(1).join(' '),
       email: user.email,
+      avatarUrl,
       phoneNumber: '',
       role: user.role,
       status: 'PENDING',
@@ -303,6 +310,7 @@ export class RegistrationsService {
       where: { ticketCode },
       include: {
         event: { select: { title: true, organizerId: true } },
+        user: { select: { avatarUrl: true } },
       },
     });
 
@@ -370,8 +378,12 @@ export class RegistrationsService {
     };
   }
 
-  private toTicketProfile(
-    ticket: Ticket & { event: { title: string } | null },
+    private toTicketProfile(
+    ticket: Ticket & {
+      event: { title: string } | null;
+      user?: { avatarUrl: string | null } | null;
+    },
+    avatarUrl?: string,
   ): TicketProfileDto {
     return {
       id: ticket.id,
@@ -380,6 +392,7 @@ export class RegistrationsService {
       firstName: ticket.firstName,
       lastName: ticket.lastName,
       email: ticket.email,
+      avatarUrl: avatarUrl ?? ticket.user?.avatarUrl ?? undefined,
       phoneNumber: '',
       role: 'ATTENDEE',
       status: 'ACTIVE',

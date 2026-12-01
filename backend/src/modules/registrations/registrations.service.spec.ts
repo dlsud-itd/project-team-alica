@@ -29,6 +29,7 @@ describe('RegistrationsService', () => {
     eventOrganizer: { findFirst: ReturnType<typeof vi.fn> };
     eventStaff: { findFirst: ReturnType<typeof vi.fn> };
     checkpointStaff: { findFirst: ReturnType<typeof vi.fn> };
+    user: { findUnique: ReturnType<typeof vi.fn> };
   };
 
   const mockUser: UserSummaryDto = {
@@ -52,6 +53,7 @@ describe('RegistrationsService', () => {
       checkpoint: { findMany: vi.fn().mockResolvedValue([]) },
       attendanceLog: { findMany: vi.fn().mockResolvedValue([]) },
       eventOrganizer: { findFirst: vi.fn().mockResolvedValue(null) },
+      user: { findUnique: vi.fn().mockResolvedValue(null) },
       eventStaff: { findFirst: vi.fn().mockResolvedValue(null) },
       checkpointStaff: { findFirst: vi.fn().mockResolvedValue(null) },
     };

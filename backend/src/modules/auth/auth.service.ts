@@ -49,6 +49,14 @@ export class ResetPasswordDto {
   newPassword!: string;
 }
 
+export class UpdateAvatarDto {
+  /** A small image data URL (png/jpeg/webp), or null to remove the avatar. */
+  avatarUrl?: string | null;
+}
+
+const AVATAR_DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+const MAX_AVATAR_LENGTH = 300_000; // ~225 KB of image data as base64 text
+
 export interface SavedProfileDto {
   id: string;
   profileName: string;
@@ -240,6 +248,34 @@ export class AuthService {
         'Invalid or expired authentication token',
       );
     }
+  }
+
+    async updateAvatar(
+    user: UserSummaryDto,
+    dto: UpdateAvatarDto,
+  ): Promise<{ avatarUrl: string | null }> {
+    if (dto.avatarUrl === undefined) {
+      throw new BadRequestException(
+        'avatarUrl is required (send null to remove the avatar)',
+      );
+    }
+
+    const avatarUrl = dto.avatarUrl;
+    if (avatarUrl !== null) {
+      if (typeof avatarUrl !== 'string' || avatarUrl.length > MAX_AVATAR_LENGTH) {
+        throw new BadRequestException('Avatar image is too large');
+      }
+      if (!AVATAR_DATA_URL.test(avatarUrl)) {
+        throw new BadRequestException('Avatar must be a PNG, JPEG, or WebP image');
+      }
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: user.id },
+      data: { avatarUrl },
+      select: { avatarUrl: true },
+    });
+    return { avatarUrl: updated.avatarUrl };
   }
 
   async changePassword(

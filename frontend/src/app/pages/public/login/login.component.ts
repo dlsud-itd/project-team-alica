@@ -38,6 +38,36 @@ export class Login implements OnInit {
   errorMessage: string | null = null;
   successMessage: string | null = null;
 
+  showForgotModal = false;
+  forgotStep: 'request' | 'reset' = 'request';
+  forgotResetToken = '';
+  showForgotPassword = false;
+  isForgotSubmitting = false;
+  forgotError: string | null = null;
+  forgotInfo: string | null = null;
+
+  readonly forgotRequestForm = new FormGroup({
+    email: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.email],
+    }),
+  });
+
+  readonly forgotResetForm = new FormGroup({
+    code: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.pattern(/^\d{6}$/)],
+    }),
+    newPassword: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.minLength(8)],
+    }),
+    confirmPassword: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required],
+    }),
+  });
+
   ngOnInit(): void {
     const isRegistered = this.route.snapshot.queryParamMap.get('registered');
     if (isRegistered === 'true' || isRegistered === '') {
@@ -106,5 +136,116 @@ export class Login implements OnInit {
 
   signInWithGoogle(): void {
     console.log('Google Sign-In initiated');
+  }
+
+  openForgotPasswordModal(): void {
+    const prefillEmail = String(this.loginForm.get('email')?.value ?? '').trim();
+    this.showForgotModal = true;
+    this.forgotStep = 'request';
+    this.forgotResetToken = '';
+    this.showForgotPassword = false;
+    this.isForgotSubmitting = false;
+    this.forgotError = null;
+    this.forgotInfo = null;
+    this.forgotRequestForm.reset({ email: prefillEmail });
+    this.forgotResetForm.reset({
+      code: '',
+      newPassword: '',
+      confirmPassword: '',
+    });
+  }
+
+  closeForgotPasswordModal(): void {
+    this.showForgotModal = false;
+    this.isForgotSubmitting = false;
+    this.forgotError = null;
+    this.forgotInfo = null;
+  }
+
+  backToForgotRequestStep(): void {
+    this.forgotStep = 'request';
+    this.forgotError = null;
+    this.forgotInfo = null;
+  }
+
+  submitForgotPasswordRequest(): void {
+    if (this.isForgotSubmitting) {
+      return;
+    }
+
+    if (this.forgotRequestForm.invalid) {
+      this.forgotRequestForm.markAllAsTouched();
+      this.forgotError = 'Please enter a valid email address.';
+      return;
+    }
+
+    const email = this.forgotRequestForm.controls.email.value.trim().toLowerCase();
+    this.isForgotSubmitting = true;
+    this.forgotError = null;
+    this.forgotInfo = null;
+
+    this.auth.forgotPassword(email).subscribe({
+      next: (result) => {
+        this.isForgotSubmitting = false;
+        this.forgotResetToken = result.resetToken;
+        this.forgotStep = 'reset';
+        this.forgotInfo = `If an account exists for ${email}, a 6-digit verification code has been sent. It expires in ${result.expiresInMinutes} minutes.`;
+      },
+      error: (err) => {
+        this.isForgotSubmitting = false;
+        this.forgotError =
+          err?.error?.message ??
+          'Unable to send password reset code. Please try again.';
+      },
+    });
+  }
+
+  submitResetPassword(): void {
+    if (this.isForgotSubmitting) {
+      return;
+    }
+
+    if (this.forgotResetForm.invalid) {
+      this.forgotResetForm.markAllAsTouched();
+      this.forgotError =
+        'Enter the 6-digit verification code and a new password of at least 8 characters.';
+      return;
+    }
+
+    const email = this.forgotRequestForm.controls.email.value.trim().toLowerCase();
+    const { code, newPassword, confirmPassword } =
+      this.forgotResetForm.getRawValue();
+
+    if (newPassword !== confirmPassword) {
+      this.forgotError = 'New password and confirmation do not match.';
+      return;
+    }
+
+    this.isForgotSubmitting = true;
+    this.forgotError = null;
+
+    this.auth
+      .resetPassword({
+        email,
+        code: code.trim(),
+        resetToken: this.forgotResetToken,
+        newPassword,
+      })
+      .subscribe({
+        next: () => {
+          this.isForgotSubmitting = false;
+          this.showForgotModal = false;
+          this.errorMessage = null;
+          this.successMessage =
+            'Password reset successfully. Sign in with your new password.';
+          this.loginForm.patchValue({ email, password: '' });
+        },
+        error: (err) => {
+          this.isForgotSubmitting = false;
+          this.forgotError =
+            err?.error?.message ??
+            'Unable to reset password. Please check your code and try again.';
+        },
+      });
   }
 }

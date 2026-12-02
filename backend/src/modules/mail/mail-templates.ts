@@ -42,6 +42,15 @@ function baseEmailWrapper(title: string, contentHtml: string): string {
 </html>`;
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function getWelcomeEmailTemplate(fullName: string): { html: string; text: string } {
   const text = `Welcome to Checkpoint, ${fullName}!\n\nYour account has been successfully created. You can now browse campus events, register for sessions, and access your event tickets seamlessly.\n\nBest regards,\nThe Checkpoint Team`;
 
@@ -153,6 +162,40 @@ export function getTestEmailTemplate(recipient: string, sentAt: string): { html:
 
     <p style="margin: 0; font-size: 13px; color: #64748b; line-height: 1.5;">
       You can now use this email service across authentication, attendee RSVPs, and organizer notification workflows.
+    </p>
+    `,
+  );
+
+  return { html, text };
+}
+
+export function getPasswordResetEmailTemplate(
+  fullName: string,
+  code: string,
+): { html: string; text: string } {
+  const safeName = escapeHtml(fullName);
+  const safeCode = escapeHtml(code);
+  const text = `Hi ${fullName},
+
+We received a request to reset your Checkpoint account password.
+
+Your verification code is: ${code}
+
+This code expires in 15 minutes. If you did not request a password reset, you can safely ignore this email.`;
+
+  const html = baseEmailWrapper(
+    'Reset Your Password - Checkpoint',
+    `
+    <h2 style="margin: 0 0 16px; font-size: 20px; font-weight: 600; color: #0f172a;">Reset your password</h2>
+    <p style="margin: 0 0 16px; font-size: 15px; line-height: 1.6; color: #334155;">Hi ${safeName},</p>
+    <p style="margin: 0 0 20px; font-size: 15px; line-height: 1.6; color: #334155;">
+      We received a request to reset your Checkpoint account password. Enter the verification code below on the login screen to choose a new password:
+    </p>
+    <div style="margin: 0 0 20px; padding: 18px 20px; background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; text-align: center;">
+      <span style="font-size: 28px; font-weight: 700; letter-spacing: 6px; color: #0f172a; font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;">${safeCode}</span>
+    </div>
+    <p style="margin: 0; font-size: 13px; color: #64748b; line-height: 1.5;">
+      This code expires in 15 minutes. If you did not request a password reset, you can safely ignore this email.
     </p>
     `,
   );

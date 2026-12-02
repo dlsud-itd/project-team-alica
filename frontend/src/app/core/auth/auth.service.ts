@@ -31,6 +31,31 @@ export interface ChangePasswordResponse {
   data: AuthUser;
 }
 
+export interface ForgotPasswordResult {
+  sent: boolean;
+  resetToken: string;
+  expiresInMinutes: number;
+}
+
+export interface ForgotPasswordResponse {
+  success: boolean;
+  data: ForgotPasswordResult;
+}
+
+export interface ResetPasswordPayload {
+  email: string;
+  code: string;
+  resetToken: string;
+  newPassword: string;
+}
+
+export interface ResetPasswordResponse {
+  success: boolean;
+  data: {
+    message: string;
+  };
+}
+
 const STORAGE_KEY = 'checkpoint.session';
 
 interface Session {
@@ -75,6 +100,20 @@ export class AuthService {
           }
         }),
       );
+  }
+
+  forgotPassword(email: string): Observable<ForgotPasswordResult> {
+    return this.http
+      .post<ForgotPasswordResponse>(`${this.api}/auth/forgot-password`, {
+        email,
+      })
+      .pipe(map((response) => response.data));
+  }
+
+  resetPassword(payload: ResetPasswordPayload): Observable<string> {
+    return this.http
+      .post<ResetPasswordResponse>(`${this.api}/auth/reset-password`, payload)
+      .pipe(map((response) => response.data.message));
   }
 
   getProfiles(): Observable<SavedProfile[]> {

@@ -115,7 +115,13 @@
               <input type="checkbox" formControlName="rememberMe" />
               <span class="checkbox-label">Remember me</span>
             </label>
-            <a href="javascript:void(0)" class="link-forgot">Forgot Password?</a>
+            <button
+              type="button"
+              class="link-forgot"
+              (click)="openForgotPasswordModal()"
+            >
+              Forgot Password?
+            </button>
           </div>
 
           <!-- Sign In Button -->
@@ -187,4 +193,196 @@
       </div>
     </div>
   </aside>
+
+  @if (showForgotModal) {
+    <div
+      class="forgot-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="forgot-modal-title"
+      (click)="closeForgotPasswordModal()"
+    >
+      <div class="forgot-modal-card" (click)="$event.stopPropagation()">
+        <div class="forgot-modal-header">
+          <div>
+            <h2 id="forgot-modal-title" class="forgot-modal-title">
+              {{ forgotStep === 'request' ? 'Reset your password' : 'Enter verification code' }}
+            </h2>
+            <p class="forgot-modal-subtitle">
+              @if (forgotStep === 'request') {
+                Enter your account email and we will send a 6-digit verification code.
+              } @else {
+                Check your inbox and enter the 6-digit code along with your new password.
+              }
+            </p>
+          </div>
+          <button
+            type="button"
+            class="forgot-modal-close"
+            aria-label="Close password reset dialog"
+            (click)="closeForgotPasswordModal()"
+          >
+            &times;
+          </button>
+        </div>
+
+        @if (forgotError) {
+          <div class="forgot-alert forgot-alert--error" role="alert">
+            {{ forgotError }}
+          </div>
+        }
+
+        @if (forgotInfo) {
+          <div class="forgot-alert forgot-alert--info" role="status">
+            {{ forgotInfo }}
+          </div>
+        }
+
+        @if (forgotStep === 'request') {
+          <form
+            [formGroup]="forgotRequestForm"
+            (ngSubmit)="submitForgotPasswordRequest()"
+            class="forgot-form"
+          >
+            <div class="form-group">
+              <label for="forgot-email" class="form-label">Email Address</label>
+              <div
+                class="input-wrapper"
+                [class.has-error]="forgotRequestForm.controls.email.invalid && forgotRequestForm.controls.email.touched"
+              >
+                <input
+                  id="forgot-email"
+                  type="email"
+                  class="form-input"
+                  formControlName="email"
+                  placeholder="name@example.com"
+                  autocomplete="email"
+                />
+              </div>
+              @if (forgotRequestForm.controls.email.invalid && forgotRequestForm.controls.email.touched) {
+                <p class="field-error">Enter a valid email address.</p>
+              }
+            </div>
+
+            <div class="forgot-actions">
+              <button
+                type="button"
+                class="btn-forgot-secondary"
+                (click)="closeForgotPasswordModal()"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                class="btn-forgot-primary"
+                [disabled]="isForgotSubmitting"
+              >
+                {{ isForgotSubmitting ? 'Sending...' : 'Send Reset Code' }}
+              </button>
+            </div>
+          </form>
+        } @else {
+          <form
+            [formGroup]="forgotResetForm"
+            (ngSubmit)="submitResetPassword()"
+            class="forgot-form"
+          >
+            <div class="form-group">
+              <label for="forgot-code" class="form-label">6-Digit Verification Code</label>
+              <div
+                class="input-wrapper"
+                [class.has-error]="forgotResetForm.controls.code.invalid && forgotResetForm.controls.code.touched"
+              >
+                <input
+                  id="forgot-code"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="6"
+                  class="form-input"
+                  formControlName="code"
+                  placeholder="123456"
+                  autocomplete="one-time-code"
+                />
+              </div>
+              @if (forgotResetForm.controls.code.invalid && forgotResetForm.controls.code.touched) {
+                <p class="field-error">Enter the 6-digit verification code sent to your email.</p>
+              }
+            </div>
+
+            <div class="form-group">
+              <label for="forgot-new-password" class="form-label">New Password</label>
+              <div
+                class="input-wrapper"
+                [class.has-error]="forgotResetForm.controls.newPassword.invalid && forgotResetForm.controls.newPassword.touched"
+              >
+                <input
+                  id="forgot-new-password"
+                  [type]="showForgotPassword ? 'text' : 'password'"
+                  class="form-input"
+                  formControlName="newPassword"
+                  placeholder="Minimum 8 characters"
+                  autocomplete="new-password"
+                />
+                <button
+                  type="button"
+                  class="btn-toggle-password"
+                  (click)="showForgotPassword = !showForgotPassword"
+                  [attr.aria-label]="showForgotPassword ? 'Hide password' : 'Show password'"
+                >
+                  {{ showForgotPassword ? 'Hide' : 'Show' }}
+                </button>
+              </div>
+              @if (forgotResetForm.controls.newPassword.invalid && forgotResetForm.controls.newPassword.touched) {
+                <p class="field-error">Password must be at least 8 characters.</p>
+              }
+            </div>
+
+            <div class="form-group">
+              <label for="forgot-confirm-password" class="form-label">Confirm New Password</label>
+              <div
+                class="input-wrapper"
+                [class.has-error]="forgotResetForm.controls.confirmPassword.invalid && forgotResetForm.controls.confirmPassword.touched"
+              >
+                <input
+                  id="forgot-confirm-password"
+                  [type]="showForgotPassword ? 'text' : 'password'"
+                  class="form-input"
+                  formControlName="confirmPassword"
+                  placeholder="Re-enter your new password"
+                  autocomplete="new-password"
+                />
+              </div>
+            </div>
+
+            <div class="forgot-actions forgot-actions--split">
+              <button
+                type="button"
+                class="btn-forgot-link"
+                [disabled]="isForgotSubmitting"
+                (click)="backToForgotRequestStep()"
+              >
+                Change email / resend
+              </button>
+              <div class="forgot-actions-group">
+                <button
+                  type="button"
+                  class="btn-forgot-secondary"
+                  (click)="closeForgotPasswordModal()"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  class="btn-forgot-primary"
+                  [disabled]="isForgotSubmitting"
+                >
+                  {{ isForgotSubmitting ? 'Resetting...' : 'Reset Password' }}
+                </button>
+              </div>
+            </div>
+          </form>
+        }
+      </div>
+    </div>
+  }
 </div>

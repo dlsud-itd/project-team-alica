@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -19,6 +19,9 @@ import { CertificateService } from '../../../core/certificates/certificate.servi
 import { splitLocationAddress } from '../../../shared/utils/location-address.util';
 import { computeEventDays, normalizeScheduleDay } from '../../../shared/utils/schedule-days.util';
 import { environment } from '../../../../environments/environment';
+import { CelebrationDialogComponent } from '../../../shared/celebration-dialog/celebration-dialog.component';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { interval } from 'rxjs';
 
 export interface EventScheduleItem {
   id: string;
@@ -91,12 +94,31 @@ export interface EventDetail {
     RouterLink,
     StampCardComponent,
     EventCertificateCardComponent,
+    CelebrationDialogComponent,
   ],
   templateUrl: './event-details.component.html',
   styleUrl: './event-details.component.scss',
   host: { '[class.is-preview]': 'preview()' },
 })
 export class EventDetailsComponent implements OnInit {
+
+  readonly celebration = signal(false);
+
+  private readonly celebrateOnReady = effect(() => {
+    const ev = this.event();
+    const state = this.certificateStatus()?.state;
+    if (!ev || this.preview() || state !== 'READY') return;
+
+    const key = `celebrated-cert-${ev.id}`;
+    try {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, '1');
+    } catch {
+      // storage unavailable: show it anyway
+    }
+    untracked(() => this.celebration.set(true));
+  });
+
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly http = inject(HttpClient);
@@ -104,6 +126,8 @@ export class EventDetailsComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly progressService = inject(AttendeeProgressService);
   private readonly certificateService = inject(CertificateService);
+  private readonly destroyRef = inject(DestroyRef);
+  
 
   /**
    * Preview mode (organizer Overview tab): render the page for this event id
@@ -262,6 +286,7 @@ export class EventDetailsComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.startLiveRefresh();
     this.route.queryParamMap?.subscribe((params) => {
       const show = params.get('passport') === 'true' || params.get('showPassport') === 'true';
       this.passportFromRoute.set(show);
@@ -280,6 +305,36 @@ export class EventDetailsComponent implements OnInit {
         this.loadError.set('No event specified');
         this.isLoading.set(false);
       }
+    });
+  }
+
+    /** Re-checks progress and certificate status until the certificate is ready. */
+  private startLiveRefresh(): void {
+    interval(5000)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.refreshLive());
+  }
+
+  private refreshLive(): void {
+    const ev = this.event();
+    if (
+      !ev ||
+      this.preview() ||
+      !this.auth.isAuthenticated() ||
+      !this.isRegistered() ||
+      document.visibilityState !== 'visible' ||
+      this.certificateStatus()?.state === 'READY'
+    ) {
+      return;
+    }
+
+    this.progressService.loadMyProgressForEvent(ev.id).subscribe({
+      next: (progress) => this.userProgress.set(progress),
+      error: () => undefined,
+    });
+    this.certificateService.getMyCertificateForEvent(ev.id).subscribe({
+      next: (status) => this.certificateStatus.set(status),
+      error: () => undefined,
     });
   }
 

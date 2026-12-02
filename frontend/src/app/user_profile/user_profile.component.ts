@@ -19,6 +19,8 @@ import { AuthService } from '../core/auth/auth.service';
 import { TicketQrService } from '../core/tickets/ticket-qr.service';
 import { FaceIdService } from '../core/face-id/face-id.service';
 import { FaceIdStatus } from '../core/face-id/face-id.model';
+import { CertificateService } from '../core/certificates/certificate.service';
+import { IssuedCertificateSummary } from '../core/certificates/certificate.models';
 import {
   UserProfile,
   UserRole,
@@ -68,6 +70,16 @@ export class UserProfileComponent implements OnInit, OnDestroy {
   readonly faceRegistered = signal<boolean>(false);
   readonly faceErrorMessage = signal<string>('');
 
+  // Certificates
+  readonly certificates = signal<IssuedCertificateSummary[]>([]);
+  readonly certificatesLoading = signal(true);
+  readonly certificatesError = signal('');
+  readonly activeCertificate = signal<IssuedCertificateSummary | null>(null);
+  readonly certDownloading = signal(false);
+  readonly certLinkCopied = signal(false);
+  readonly certActionError = signal('');
+  private readonly certificateService = inject(CertificateService);
+
   readonly userRole = UserRole;
   readonly profileStatus = ProfileStatus;
   private readonly auth = inject(AuthService, { optional: true });
@@ -84,6 +96,7 @@ export class UserProfileComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.loadUserProfile();
     this.checkFaceIdStatus();
+    this.loadCertificates();
   }
 
   ngOnDestroy(): void {
@@ -283,6 +296,71 @@ export class UserProfileComponent implements OnInit, OnDestroy {
           this.cdr.markForCheck();
         },
       });
+  }
+
+  loadCertificates(): void {
+    this.certificatesLoading.set(true);
+    this.certificatesError.set('');
+    this.certificateService.getMyCertificates().subscribe({
+      next: (list) => {
+        this.certificates.set(list);
+        this.certificatesLoading.set(false);
+        this.scrollToCertificatesIfRequested();
+      },
+      error: () => {
+        this.certificatesError.set('Could not load your certificates.');
+        this.certificatesLoading.set(false);
+      },
+    });
+  }
+
+  private scrollToCertificatesIfRequested(): void {
+    if (this.activatedRoute.snapshot.fragment === 'certificates') {
+      setTimeout(
+        () =>
+          document
+            .getElementById('certificates')
+            ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+        400,
+      );
+    }
+  }
+
+  openCertificate(cert: IssuedCertificateSummary): void {
+    this.certActionError.set('');
+    this.certLinkCopied.set(false);
+    this.activeCertificate.set(cert);
+  }
+
+  closeCertificate(): void {
+    this.activeCertificate.set(null);
+  }
+
+  downloadCertificate(cert: IssuedCertificateSummary): void {
+    if (this.certDownloading()) return;
+    this.certDownloading.set(true);
+    this.certActionError.set('');
+    this.certificateService.downloadCertificatePdf(cert.id, true).subscribe({
+      next: (blob) => {
+        this.fallbackAnchorDownload(blob, `certificate-${cert.certificateCode}.pdf`);
+        this.certDownloading.set(false);
+      },
+      error: () => {
+        this.certDownloading.set(false);
+        this.certActionError.set('Could not download the certificate. Please try again.');
+      },
+    });
+  }
+
+  copyCertificateLink(cert: IssuedCertificateSummary): void {
+    if (!navigator?.clipboard?.writeText) return;
+    navigator.clipboard
+      .writeText(cert.verificationUrl)
+      .then(() => {
+        this.certLinkCopied.set(true);
+        setTimeout(() => this.certLinkCopied.set(false), 2000);
+      })
+      .catch(() => undefined);
   }
 
   getAvatarInitials(): string {

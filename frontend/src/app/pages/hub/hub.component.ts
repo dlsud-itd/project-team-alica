@@ -1,5 +1,5 @@
 import { CommonModule, DatePipe } from '@angular/common';
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { Subscription, interval, startWith, switchMap } from 'rxjs';
 import { AttendeeProgressService } from '../../core/attendee/attendee-progress.service';
 import { StampCardComponent } from '../../shared/stamp-card/stamp-card.component';
@@ -14,6 +14,7 @@ import { OrganizerEvent } from '../../core/organizer/organizer.models';
 import { ScannerApi } from '../../core/staff/scanner-api';
 import { StaffCheckpoint } from '../../core/staff/scanner.models';
 import { AuthService } from '../../core/auth/auth.service';
+import { CertificateService } from '../../core/certificates/certificate.service';
 
 export type HubTab = 'attending' | 'organizing' | 'staffing';
 
@@ -49,6 +50,9 @@ export class HubComponent implements OnInit {
   private readonly organizerService = inject(OrganizerEventsService);
   private readonly scannerApi = inject(ScannerApi);
   private readonly ticketQr = inject(TicketQrService);
+  private readonly certificateService = inject(CertificateService);
+  /** Events the attendee already holds a certificate for. */
+  readonly certifiedEventIds = signal<Set<string>>(new Set());
   private readonly router = inject(Router);
   readonly auth = inject(AuthService);
 
@@ -97,6 +101,18 @@ export class HubComponent implements OnInit {
   private progressPoll: Subscription | null = null;
   /** How often the open QR pass re-checks progress, so a staff scan shows up live. */
   static readonly PROGRESS_POLL_MS = 5000;
+
+  /** Set when the attendee has just completed every required booth. */
+  readonly celebration = signal<{ eventName: string } | null>(null);
+  /** Set when a required booth is added after the attendee had completed them all. */
+  readonly requirementsReopened = signal<number | null>(null);
+  readonly confettiPieces = Array.from({ length: 30 }, (_, i) => ({
+    left: (i * 37) % 100,
+    delay: (i % 8) * 0.1,
+    duration: 2.2 + (i % 5) * 0.35,
+    color: ['#0d5c46', '#10b981', '#34d399', '#fbbf24', '#f59e0b'][i % 5],
+    rotate: (i * 47) % 360,
+  }));
 
   // Organizing state
   readonly organizedEvents = this.organizerService.events;
@@ -148,9 +164,18 @@ export class HubComponent implements OnInit {
     const tick = interval(60000).subscribe(() => this.now.set(Date.now()));
     this.destroyRef.onDestroy(() => tick.unsubscribe());
     this.loadAllData();
+
+    // Keep card progress fresh (e.g. after an organizer adds booths).
+    const refresh = interval(60000).subscribe(() => {
+      if (document.visibilityState === 'visible' && this.activeTab() === 'attending' && !this.activeQrRsvp()) {
+        this.refreshAllProgress();
+      }
+    });
+    this.destroyRef.onDestroy(() => refresh.unsubscribe());
   }
 
   loadAllData(): void {
+    this.refreshCertificates();
     this.rsvpService.loadMyRsvps().subscribe({
       next: (items) => {
         for (const rsvp of items) {
@@ -241,12 +266,15 @@ export class HubComponent implements OnInit {
   }
 
   /** Re-checks progress while the pass is open so the attendee sees a new stamp right after a scan. */
-  private startProgressPoll(ticketCode: string): void {
+    private startProgressPoll(ticketCode: string): void {
     this.stopProgressPoll();
     this.newStampId.set(null);
+    this.requirementsReopened.set(null);
     // Stamps already known when the pass opened; null until the first load completes,
     // so nothing is animated on the initial fetch.
     let known: Set<string> | null = this.visitedIds(ticketCode);
+    // Were all required booths done when the pass opened? null = unknown or none required.
+    let wasEligible: boolean | null = this.eligibility(ticketCode);
 
     this.progressPoll = interval(HubComponent.PROGRESS_POLL_MS)
       .pipe(
@@ -261,6 +289,25 @@ export class HubComponent implements OnInit {
             this.newStampId.set(fresh);
           }
           known = new Set(visited);
+
+          const cert = progress.certification;
+          const isEligible = cert?.hasRequiredBooths ? cert.eligible : null;
+          if (
+            wasEligible === false &&
+            isEligible === true &&
+            !this.certifiedEventIds().has(this.activeQrRsvp()?.eventId ?? '')
+          ) {
+            this.requirementsReopened.set(null);
+            this.celebrate();
+           } else if (
+            wasEligible === true &&
+            isEligible === false &&
+            cert &&
+            !this.certifiedEventIds().has(this.activeQrRsvp()?.eventId ?? '')
+          ) {
+            this.requirementsReopened.set(cert.requiredTotalCount - cert.requiredVisitedCount);
+          }
+          wasEligible = isEligible;
         },
         error: () => this.stopProgressPoll(),
       });
@@ -269,6 +316,45 @@ export class HubComponent implements OnInit {
   private stopProgressPoll(): void {
     this.progressPoll?.unsubscribe();
     this.progressPoll = null;
+  }
+
+  private eligibility(ticketCode: string): boolean | null {
+    const cert = this.progressByTicket()[ticketCode]?.certification;
+    return cert?.hasRequiredBooths ? cert.eligible : null;
+  }
+
+  private celebrate(): void {
+    this.celebration.set({ eventName: this.activeQrRsvp()?.eventName ?? 'this event' });
+    navigator.vibrate?.([80, 60, 80, 60, 160]);
+    // The certificate is issued right after the last scan; pick it up shortly after.
+    setTimeout(() => this.refreshCertificates(), 2000);
+  }
+
+  private refreshCertificates(): void {
+    this.certificateService.getMyCertificates().subscribe({
+      next: (list) => this.certifiedEventIds.set(new Set(list.map((c) => c.eventId))),
+      error: () => undefined,
+    });
+  }
+
+  dismissCelebration(): void {
+    this.celebration.set(null);
+  }
+
+  /** Re-checks every active pass so the cards stay correct after booths change. */
+  private refreshAllProgress(): void {
+    for (const rsvp of this.rsvps()) {
+      if (rsvp.status !== 'Cancelled') {
+        this.progressService.loadProgress(rsvp.ticketCode).subscribe({ error: () => undefined });
+      }
+    }
+  }
+
+  @HostListener('document:visibilitychange')
+  onVisibilityChange(): void {
+    if (document.visibilityState === 'visible' && this.activeTab() === 'attending') {
+      this.refreshAllProgress();
+    }
   }
 
   private visitedIds(ticketCode: string): Set<string> | null {

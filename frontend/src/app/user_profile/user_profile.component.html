@@ -396,8 +396,127 @@
             </div>
           </div>
         </div>
+                @if (!isTicketView) {
+          <div class="panel-card cert-panel" id="certificates">
+            <div class="panel-header">
+              <h2 class="panel-title">Certificates</h2>
+              <span class="panel-sub">Earned by completing an event's required booths</span>
+            </div>
+
+            @if (certificatesLoading()) {
+              <p class="cert-muted">Loading your certificates…</p>
+            } @else if (certificatesError() && certificates().length === 0) {
+              <p class="cert-error" role="alert">
+                {{ certificatesError() }}
+                <button type="button" class="cert-link" (click)="loadCertificates()">Retry</button>
+              </p>
+            } @else if (certificates().length === 0) {
+              <div class="cert-empty">
+                <p class="cert-empty-title">No certificates yet</p>
+                <p class="cert-muted">Finish an event's required booths to earn one.</p>
+              </div>
+            } @else {
+              <ul class="cert-badges">
+                @for (cert of certificates(); track cert.id) {
+                  <li>
+                    <button
+                      type="button"
+                      class="cert-badge"
+                      (click)="openCertificate(cert)"
+                      [attr.aria-label]="'View certificate for ' + cert.eventName"
+                    >
+                      <span class="cert-badge-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
+                          <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
+                          <path d="M4 22h16"></path>
+                          <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path>
+                          <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path>
+                          <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
+                        </svg>
+                      </span>
+                      <span class="cert-badge-text">
+                        <span class="cert-badge-name">{{ cert.eventName }}</span>
+                        <span class="cert-badge-date">{{ cert.issuedAt | date: 'MMM d, y' }}</span>
+                      </span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        }
       </main>
     </div>
+
+        <!-- Certificate Details Dialog -->
+    @if (activeCertificate(); as cert) {
+      <div class="modal-backdrop" (click)="closeCertificate()">
+        <div
+          class="modal-dialog cert-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cert_dialog_heading"
+          (click)="$event.stopPropagation()"
+        >
+          <div class="modal-header">
+            <div>
+              <h3 class="modal-heading" id="cert_dialog_heading">Certificate</h3>
+              <p class="modal-description">Issued for completing the required booths.</p>
+            </div>
+            <button type="button" class="modal-close-button" (click)="closeCertificate()" aria-label="Close certificate">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="cert-dialog-body">
+            <div class="info-list">
+              <div class="info-item">
+                <span class="info-label">Event</span>
+                <span class="info-value strong-text">{{ cert.eventName }}</span>
+              </div>
+              <div class="info-item">
+                <span class="info-label">Event date</span>
+                <span class="info-value">{{ cert.eventDateText }}</span>
+              </div>
+              <div class="info-item">
+                <span class="info-label">Awarded to</span>
+                <span class="info-value">{{ cert.attendeeName }}</span>
+              </div>
+              <div class="info-item">
+                <span class="info-label">Date issued</span>
+                <span class="info-value">{{ cert.issuedAt | date: 'MMM d, y' }}</span>
+              </div>
+              <div class="info-item">
+                <span class="info-label">Certificate code</span>
+                <span class="info-value cert-code">{{ cert.certificateCode }}</span>
+              </div>
+            </div>
+
+            @if (certActionError()) {
+              <p class="cert-error" role="alert">{{ certActionError() }}</p>
+            }
+          </div>
+
+          <div class="modal-footer-actions">
+            <button type="button" class="action-button secondary-button" (click)="copyCertificateLink(cert)">
+              {{ certLinkCopied() ? 'Link copied!' : 'Copy verification link' }}
+            </button>
+            <button
+              type="button"
+              class="action-button primary-button"
+              [disabled]="certDownloading()"
+              (click)="downloadCertificate(cert)"
+            >
+              {{ certDownloading() ? 'Preparing…' : 'Download PDF' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
 
     <!-- Change Password Modal Dialog -->
     @if (isChangePasswordOpen) {

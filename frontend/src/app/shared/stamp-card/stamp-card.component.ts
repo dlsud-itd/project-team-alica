@@ -30,6 +30,8 @@ export class StampCardComponent {
   readonly compact = input(false);
   /** Checkpoint id to highlight (e.g. the stamp just earned). */
   readonly highlightId = input<string | null>(null);
+  /** True when the attendee already holds a certificate for this event. */
+  readonly certificateEarned = input(false);
 
   private readonly allGroups = computed<StampGroup[]>(() => {
     const list = this.stamps();
@@ -87,20 +89,27 @@ export class StampCardComponent {
     return `${p.visitedCount} of ${p.totalCount} booths visited`;
   });
 
+  readonly barWidth = computed(() => {
+    const percent = this.progress().percent;
+    return `${Math.min(100, Math.max(0, percent))}%`;
+  });
+
+  readonly certBarWidth = computed(() => {
+    const percent = this.certification().requiredPercent;
+    return `${Math.min(100, Math.max(0, percent))}%`;
+  });
+
   readonly certificationLabel = computed(() => {
     const cert = this.certification();
     if (!cert.hasRequiredBooths) {
       return 'No booths required for certification';
+    }
+    if (this.certificateEarned() && !cert.eligible) {
+      return `Certificate earned · ${cert.requiredVisitedCount} of ${cert.requiredTotalCount} required booths (newer booths are optional for you)`;
     }
     if (cert.eligible) {
       return `Certification requirements fulfilled (${cert.requiredVisitedCount} of ${cert.requiredTotalCount} required)`;
     }
     return `${cert.requiredVisitedCount} of ${cert.requiredTotalCount} required booths completed`;
   });
-
-  readonly barWidth = computed(() => `${Math.min(100, Math.max(0, this.progress().percent))}%`);
-
-  readonly certBarWidth = computed(
-    () => `${Math.min(100, Math.max(0, this.certification().requiredPercent))}%`,
-  );
 }

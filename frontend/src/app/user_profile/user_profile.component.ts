@@ -65,6 +65,13 @@ export class UserProfileComponent implements OnInit, OnDestroy {
   passwordSuccess = '';
   isChangingPassword = false;
 
+  // Profile photo popup state
+  isAvatarModalOpen = false;
+  /** New photo chosen in the popup but not saved yet. */
+  avatarPreviewUrl: string | null = null;
+  isSavingAvatar = false;
+  avatarError = '';
+
   // Face ID Biometric registration state
   readonly video = viewChild<ElementRef<HTMLVideoElement>>('video');
   readonly status = signal<FaceIdStatus>('idle');
@@ -486,31 +493,132 @@ export class UserProfileComponent implements OnInit, OnDestroy {
     }
   }
 
-  onAvatarSelected(event: Event): void {
-    const inputElement = event.target as HTMLInputElement;
-    if (inputElement.files && inputElement.files[0]) {
-      const selectedFile = inputElement.files[0];
-      const fileReader = new FileReader();
+    /** Only your own profile can change the photo, not someone else's ticket page. */
+  get canEditAvatar(): boolean {
+    const me = this.auth?.user();
+    return (
+      !!me &&
+      !!this.userProfile &&
+      me.email.toLowerCase() === this.userProfile.email.toLowerCase()
+    );
+  }
 
-      fileReader.onload = () => {
-        if (this.userProfile && typeof fileReader.result === 'string') {
-          this.userProfile.avatarUrl = fileReader.result;
-          this.userProfileService.saveProfile(this.userProfile).subscribe();
-          this.cdr.markForCheck();
-        }
-      };
-
-      fileReader.readAsDataURL(selectedFile);
+  openAvatarModal(): void {
+    if (!this.canEditAvatar) {
+      return;
     }
+    this.avatarPreviewUrl = null;
+    this.avatarError = '';
+    this.isAvatarModalOpen = true;
+  }
+
+  closeAvatarModal(): void {
+    if (this.isSavingAvatar) {
+      return;
+    }
+    this.isAvatarModalOpen = false;
+    this.avatarPreviewUrl = null;
+    this.avatarError = '';
+  }
+
+  async onAvatarSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = ''; // so choosing the same file again still triggers a change
+    if (!file) {
+      return;
+    }
+
+    if (!file.type.startsWith('image/')) {
+      this.avatarError = 'Please choose an image file.';
+      this.cdr.markForCheck();
+      return;
+    }
+
+    try {
+      this.avatarPreviewUrl = await this.resizeImage(file, 256);
+      this.avatarError = '';
+    } catch {
+      this.avatarError = 'Could not read that image. Please try another one.';
+    }
+    this.cdr.markForCheck();
+  }
+
+  saveAvatar(): void {
+    if (!this.avatarPreviewUrl || this.isSavingAvatar) {
+      return;
+    }
+    this.applyAvatar(this.avatarPreviewUrl);
   }
 
   removeAvatar(): void {
-    if (this.userProfile) {
-      this.userProfile.avatarUrl = undefined;
-      this.userProfileService.saveProfile(this.userProfile).subscribe();
-      this.cdr.markForCheck();
+    if (this.isSavingAvatar) {
+      return;
     }
+    this.applyAvatar(null);
   }
+
+  private applyAvatar(avatarUrl: string | null): void {
+    this.isSavingAvatar = true;
+    this.avatarError = '';
+    this.cdr.markForCheck();
+
+    this.userProfileService.saveAvatar(avatarUrl).subscribe({
+      next: (savedUrl) => {
+        if (this.userProfile) {
+          this.userProfile.avatarUrl = savedUrl ?? undefined;
+        }
+        this.isSavingAvatar = false;
+        this.isAvatarModalOpen = false;
+        this.avatarPreviewUrl = null;
+        this.cdr.markForCheck();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isSavingAvatar = false;
+        const message = error.error?.message;
+        this.avatarError = Array.isArray(message)
+          ? message.join(', ')
+          : message ?? 'Could not save your photo. Please try again.';
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  /** Crops to a centered square and scales down, so the saved photo stays small. */
+  private resizeImage(file: File, size: number): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const objectUrl = URL.createObjectURL(file);
+      const image = new Image();
+
+      image.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        const side = Math.min(image.width, image.height);
+        const sourceX = (image.width - side) / 2;
+        const sourceY = (image.height - side) / 2;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const context = canvas.getContext('2d');
+        if (!context) {
+          reject(new Error('Canvas is not supported'));
+          return;
+        }
+
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, size, size);
+        context.drawImage(image, sourceX, sourceY, side, side, 0, 0, size, size);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      };
+
+      image.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error('Invalid image'));
+      };
+
+      image.src = objectUrl;
+    });
+  }   
 
   copyProfileLink(): void {
     if (typeof window === 'undefined' || !navigator?.clipboard?.writeText) {

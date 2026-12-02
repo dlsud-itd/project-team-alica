@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   Delete,
   Param,
   Body,
@@ -18,6 +19,7 @@ import {
   ForgotPasswordDto,
   ForgotPasswordResponseDto,
   ResetPasswordDto,
+  UpdateAvatarDto,
   LoginDto,
   RegisterDto,
   AuthResponseDto,
@@ -94,6 +96,16 @@ export class AuthController {
       success: true,
       data,
     };
+  }
+
+  @Patch('me/avatar')
+  @UseGuards(JwtAuthGuard)
+  async updateAvatar(
+    @CurrentUser() user: UserSummaryDto,
+    @Body() dto: UpdateAvatarDto,
+  ): Promise<{ success: boolean; data: { avatarUrl: string | null } }> {
+    const data = await this.authService.updateAvatar(user, dto);
+    return { success: true, data };
   }
 
   @Get('profiles')

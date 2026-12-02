@@ -19,6 +19,7 @@ describe('UserProfileComponent', () => {
   let mockUserProfileService: {
     getProfile: ReturnType<typeof vi.fn>;
     saveProfile: ReturnType<typeof vi.fn>;
+    saveAvatar: ReturnType<typeof vi.fn>;
   };
   let mockTicketQr: { render: ReturnType<typeof vi.fn> };
   let routeParams: BehaviorSubject<ParamMap>;
@@ -60,6 +61,7 @@ describe('UserProfileComponent', () => {
     mockUserProfileService = {
       getProfile: vi.fn().mockReturnValue(of(mockProfile)),
       saveProfile: vi.fn().mockReturnValue(of(mockProfile)),
+      saveAvatar: vi.fn().mockReturnValue(of('data:image/jpeg;base64,savedAvatar')),
     };
     mockTicketQr = {
       render: vi.fn().mockReturnValue(of('data:image/png;base64,mockQrCode')),
@@ -69,7 +71,12 @@ describe('UserProfileComponent', () => {
       navigate: vi.fn().mockReturnValue(Promise.resolve(true)),
     };
     mockAuthService = {
-      user: vi.fn().mockReturnValue(null),
+      user: vi.fn().mockReturnValue({
+        id: 'user-1',
+        email: mockProfile.email,
+        fullName: mockProfile.fullName,
+        role: 'ATTENDEE',
+      }),
       changePassword: vi.fn().mockReturnValue(of({
         id: 'user-1',
         email: mockProfile.email,
@@ -484,6 +491,34 @@ describe('UserProfileComponent', () => {
       component.ngOnDestroy();
 
       expect(mockFaceIdService.stopCamera).toHaveBeenCalled();
+    });
+  });
+
+  describe('Profile Photo Management', () => {
+    it('saves a resized avatar preview via UserProfileService and updates userProfile', () => {
+      fixture.detectChanges();
+      component.openAvatarModal();
+      expect(component.isAvatarModalOpen).toBe(true);
+
+      component.avatarPreviewUrl = 'data:image/jpeg;base64,preview';
+      component.saveAvatar();
+
+      expect(mockUserProfileService.saveAvatar).toHaveBeenCalledWith(
+        'data:image/jpeg;base64,preview',
+      );
+      expect(component.userProfile?.avatarUrl).toBe('data:image/jpeg;base64,savedAvatar');
+      expect(component.isAvatarModalOpen).toBe(false);
+    });
+
+    it('removes the avatar when removeAvatar is called', () => {
+      mockUserProfileService.saveAvatar.mockReturnValueOnce(of(null));
+      fixture.detectChanges();
+      component.openAvatarModal();
+      component.removeAvatar();
+
+      expect(mockUserProfileService.saveAvatar).toHaveBeenCalledWith(null);
+      expect(component.userProfile?.avatarUrl).toBeUndefined();
+      expect(component.isAvatarModalOpen).toBe(false);
     });
   });
 });

@@ -29,6 +29,7 @@ describe('RegistrationsService', () => {
     eventOrganizer: { findFirst: ReturnType<typeof vi.fn> };
     eventStaff: { findFirst: ReturnType<typeof vi.fn> };
     checkpointStaff: { findFirst: ReturnType<typeof vi.fn> };
+    user: { findUnique: ReturnType<typeof vi.fn> };
   };
 
   const mockUser: UserSummaryDto = {
@@ -52,6 +53,7 @@ describe('RegistrationsService', () => {
       checkpoint: { findMany: vi.fn().mockResolvedValue([]) },
       attendanceLog: { findMany: vi.fn().mockResolvedValue([]) },
       eventOrganizer: { findFirst: vi.fn().mockResolvedValue(null) },
+      user: { findUnique: vi.fn().mockResolvedValue(null) },
       eventStaff: { findFirst: vi.fn().mockResolvedValue(null) },
       checkpointStaff: { findFirst: vi.fn().mockResolvedValue(null) },
     };
@@ -493,5 +495,25 @@ describe('RegistrationsService', () => {
       expect(result?.percent).toBe(100);
       expect(result?.completed).toBe(true);
     });
+  });
+
+  it('returns the account avatarUrl in findForUser even when a ticket exists', async () => {
+    prisma.ticket.findFirst.mockResolvedValue({
+      id: 'tkt-1',
+      ticketCode: 'CHK-2026-9812A',
+      firstName: 'Alen',
+      lastName: 'Umandal',
+      email: mockUser.email,
+      studentId: '2023-01982-MN-0',
+      qrPayload: 'CHK-2026-9812A',
+      createdAt: new Date('2026-10-23T10:00:00.000Z'),
+      event: { title: 'Tech Summit' },
+    });
+    prisma.user.findUnique.mockResolvedValue({
+      avatarUrl: 'data:image/jpeg;base64,abc123',
+    });
+
+    const profile = await service.findForUser(mockUser);
+    expect(profile.avatarUrl).toBe('data:image/jpeg;base64,abc123');
   });
 });

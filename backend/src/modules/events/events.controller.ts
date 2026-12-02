@@ -5,6 +5,7 @@ import {
   Delete,
   Get,
   Header,
+  Headers,
   Param,
   Patch,
   Post,
@@ -25,9 +26,11 @@ import {
   EventCheckpointDto,
   EventOrganizerDto,
   EventStaffDto,
+  type StaffAccessLevel,
   OrganizerCandidateDto,
   ScanResultDto,
   OrganizerEventDto,
+  RecentScanItemDto,
   ReviewEventDto,
   UpdateEventDto,
   type GuestImportFile,
@@ -37,16 +40,29 @@ import {
 } from './events.service.js';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
-import type { UserSummaryDto } from '../auth/auth.service.js';
+import { AuthService, type UserSummaryDto } from '../auth/auth.service.js';
 import type { RegistrantProgressDto } from '../checkpoints/ticket-progress.js';
+import type { CategoryDefinition } from '../../common/constants/event-taxonomy.constants.js';
 
 @Controller('events')
 export class EventsController {
-  constructor(private readonly eventsService: EventsService) {}
+  constructor(
+    private readonly eventsService: EventsService,
+    private readonly authService: AuthService,
+  ) {}
 
   @Get()
   async getEvents(): Promise<{ success: boolean; data: EventResponseDto[] }> {
     const data = await this.eventsService.findAll();
+    return {
+      success: true,
+      data,
+    };
+  }
+
+  @Get('categories')
+  getCategories(): { success: boolean; data: CategoryDefinition[] } {
+    const data = this.eventsService.getCategories();
     return {
       success: true,
       data,
@@ -94,8 +110,13 @@ export class EventsController {
   @Get(':idOrSlug')
   async getEventDetails(
     @Param('idOrSlug') idOrSlug: string,
+    @Headers('authorization') authorization?: string,
   ): Promise<{ success: boolean; data: EventDetailResponseDto }> {
-    const data = await this.eventsService.findOne(idOrSlug);
+    // Public route: a signed-in organizer may preview their own unapproved event; a bad token just means anonymous.
+    const viewer = authorization
+      ? await this.authService.getMe(authorization).catch(() => undefined)
+      : undefined;
+    const data = await this.eventsService.findOne(idOrSlug, viewer);
     return {
       success: true,
       data,
@@ -300,6 +321,23 @@ export class EventsController {
     };
   }
 
+  @Get(':eventId/scans')
+  @UseGuards(JwtAuthGuard)
+  async listScans(
+    @CurrentUser() user: UserSummaryDto,
+    @Param('eventId') eventId: string,
+    @Query('stationId') stationId?: string,
+    @Query('status') status?: string,
+    @Query('limit') limit?: string,
+  ): Promise<{ success: boolean; data: RecentScanItemDto[] }> {
+    const data = await this.eventsService.listScans(user, eventId, {
+      checkpointId: stationId || undefined,
+      status: status || undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
+    return { success: true, data };
+  }
+
   @Get(':eventId/scans/export')
   @UseGuards(JwtAuthGuard)
   async exportScans(
@@ -329,8 +367,16 @@ export class EventsController {
     @CurrentUser() user: UserSummaryDto,
     @Param('eventId') eventId: string,
     @Body('email') email: string,
+    @Body('accessLevel') accessLevel?: StaffAccessLevel,
+    @Body('checkpointId') checkpointId?: string,
   ): Promise<{ success: boolean; data: EventStaffDto }> {
-    const data = await this.eventsService.addStaff(user, eventId, email);
+    const data = await this.eventsService.addStaff(
+      user,
+      eventId,
+      email,
+      accessLevel,
+      checkpointId,
+    );
     return { success: true, data };
   }
 
@@ -340,8 +386,9 @@ export class EventsController {
     @CurrentUser() user: UserSummaryDto,
     @Param('eventId') eventId: string,
     @Param('userId') targetUserId: string,
+    @Query('checkpointId') checkpointId?: string,
   ): Promise<{ success: boolean; message: string }> {
-    await this.eventsService.removeStaff(user, eventId, targetUserId);
+    await this.eventsService.removeStaff(user, eventId, targetUserId, checkpointId);
     return { success: true, message: 'Staff member removed successfully' };
   }
 

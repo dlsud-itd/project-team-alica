@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { HubComponent } from './hub.component';
 import { AttendeeRsvpService } from '../../core/attendee/attendee-rsvp.service';
@@ -81,6 +81,17 @@ describe('HubComponent', () => {
     expect(component.isCreateModalOpen()).toBe(false);
   });
 
+  it('handles wizard saved event and navigates to event overview', () => {
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    component.openCreateModal();
+    expect(component.isCreateModalOpen()).toBe(true);
+
+    component.onWizardSaved({ id: 'evt-created' } as OrganizerEvent);
+    expect(component.isCreateModalOpen()).toBe(false);
+    expect(navSpy).toHaveBeenCalledWith(['/organizer/events', 'evt-created', 'overview']);
+  });
+
   it('does not display the staffing tab button for normal users with no assignments', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     const tabButtons = compiled.querySelectorAll('.tab-btn');
@@ -106,6 +117,25 @@ describe('HubComponent', () => {
     const tabButtons = compiled.querySelectorAll('.tab-btn');
     const tabTexts = Array.from(tabButtons).map((btn) => btn.textContent);
     expect(tabTexts.some((text) => text?.includes('Staffing'))).toBe(true);
+  });
+
+  it('groups assigned stations by event and launches the scanner for that event', () => {
+    const base = { location: null, type: 'BOOTH' as const, allowMultipleScans: false, requireMainEntry: false };
+    component.assignedCheckpoints.set([
+      { ...base, id: 'a', name: 'Gate', eventId: 'evt-1', eventName: 'Tech Summit' },
+      { ...base, id: 'b', name: 'Booth', eventId: 'evt-2', eventName: 'Art Fair' },
+      { ...base, id: 'c', name: 'Desk', eventId: 'evt-1', eventName: 'Tech Summit' },
+    ]);
+    expect(component.staffingEvents().map((e) => [e.eventName, e.stations.map((s) => s.id)])).toEqual([
+      ['Tech Summit', ['a', 'c']],
+      ['Art Fair', ['b']],
+    ]);
+    expect(component.staffingCount()).toBe(2);
+
+    const router = TestBed.inject(Router);
+    const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    component.launchScanner('evt-1');
+    expect(nav).toHaveBeenCalledWith(['/staff/scanner'], { queryParams: { eventId: 'evt-1' } });
   });
 
   describe('organized event review notes', () => {

@@ -6,8 +6,16 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SavedProfile } from '../../../core/auth/auth.models';
 import { AttendeeProgressService } from '../../../core/attendee/attendee-progress.service';
-import { TicketProgress } from '../../../core/attendee/attendee-progress.models';
+import {
+  ProgressSummary,
+  StampCheckpointType,
+  TicketProgress,
+  TicketStamp,
+} from '../../../core/attendee/attendee-progress.models';
 import { StampCardComponent } from '../../../shared/stamp-card/stamp-card.component';
+import { EventCertificateCardComponent } from '../../../shared/event-certificate-card/event-certificate-card.component';
+import { AttendeeCertificateStatus } from '../../../core/certificates/certificate.models';
+import { CertificateService } from '../../../core/certificates/certificate.service';
 import { environment } from '../../../../environments/environment';
 
 export interface EventScheduleItem {
@@ -27,6 +35,17 @@ export interface EventSpeaker {
   company: string;
   avatarUrl?: string;
   topic?: string;
+}
+
+export interface EventDetailCheckpoint {
+  id: string;
+  name: string;
+  location: string | null;
+  type: StampCheckpointType | string;
+  parentId?: string | null;
+  allowMultipleScans: boolean;
+  requireMainEntry: boolean;
+  requiredForCertification?: boolean;
 }
 
 export interface EventDetail {
@@ -55,12 +74,19 @@ export interface EventDetail {
   speakers: EventSpeaker[];
   bannerImageUrl: string;
   requireStudentId?: boolean;
+  checkpoints?: EventDetailCheckpoint[];
 }
 
 @Component({
   selector: 'app-event-details',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, StampCardComponent],
+  imports: [
+    CommonModule,
+    ReactiveFormsModule,
+    RouterLink,
+    StampCardComponent,
+    EventCertificateCardComponent,
+  ],
   templateUrl: './event-details.component.html',
   styleUrl: './event-details.component.scss',
   host: { '[class.is-preview]': 'preview()' },
@@ -72,6 +98,7 @@ export class EventDetailsComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   readonly auth = inject(AuthService);
   private readonly progressService = inject(AttendeeProgressService);
+  private readonly certificateService = inject(CertificateService);
 
   /**
    * Preview mode (organizer Overview tab): render the page for this event id
@@ -97,6 +124,55 @@ export class EventDetailsComponent implements OnInit {
   // Per-user progress for this event
   readonly userProgress = signal<TicketProgress | null>(null);
   readonly progressLoading = signal(false);
+  readonly progressError = signal('');
+
+  // Per-user certificate status for this event
+  readonly certificateStatus = signal<AttendeeCertificateStatus | null>(null);
+  readonly certificateLoading = signal(false);
+  readonly certificateError = signal('');
+
+  /**
+   * Configured stamp-eligible booths/sessions retrieved from event details,
+   * merged with the attendee's recorded scan progress.
+   * Ensures all booths appear immediately after RSVP regardless of scan history.
+   */
+  readonly passportStamps = computed<TicketStamp[]>(() => {
+    const progress = this.userProgress();
+    const scanMap = new Map((progress?.stamps ?? []).map((s) => [s.checkpointId, s] as const));
+    const configured = (this.event()?.checkpoints ?? []).filter(
+      (c) => c.type === 'BOOTH' || c.type === 'SESSION',
+    );
+
+    if (configured.length === 0) {
+      return progress?.stamps ?? [];
+    }
+
+    const merged: TicketStamp[] = configured.map((c) => {
+      const scan = scanMap.get(c.id);
+      return {
+        checkpointId: c.id,
+        name: c.name,
+        location: c.location ?? scan?.location ?? null,
+        type: (c.type === 'SESSION' ? 'SESSION' : 'BOOTH') as StampCheckpointType,
+        parentId: c.parentId ?? scan?.parentId ?? null,
+        requiredForCertification: Boolean(
+          c.requiredForCertification ?? scan?.requiredForCertification,
+        ),
+        visited: Boolean(scan?.visited),
+        firstVisitedAt: scan?.firstVisitedAt ?? null,
+      };
+    });
+
+    const seenIds = new Set(merged.map((m) => m.checkpointId));
+    for (const s of progress?.stamps ?? []) {
+      if (!seenIds.has(s.checkpointId)) {
+        merged.push(s);
+      }
+    }
+    return merged;
+  });
+
+  readonly passportProgress = computed<ProgressSummary | null>(() => this.userProgress());
 
   // RSVP Modal State
   readonly isRsvpOpen = signal(false);
@@ -177,18 +253,62 @@ export class EventDetailsComponent implements OnInit {
     if (!this.auth.isAuthenticated() || this.preview()) {
       this.userProgress.set(null);
       this.progressLoading.set(false);
+      this.progressError.set('');
+      this.certificateStatus.set(null);
+      this.certificateLoading.set(false);
+      this.certificateError.set('');
       return;
     }
 
     this.progressLoading.set(true);
+    this.progressError.set('');
     this.progressService.loadMyProgressForEvent(idOrSlug).subscribe({
       next: (progress) => {
         this.userProgress.set(progress);
         this.progressLoading.set(false);
+        if (progress) {
+          this.loadCertificateStatus(idOrSlug);
+        } else {
+          this.certificateStatus.set(null);
+        }
       },
       error: () => {
         this.userProgress.set(null);
         this.progressLoading.set(false);
+        this.progressError.set('Unable to load booth progress right now. Please try again.');
+      },
+    });
+  }
+
+  loadCertificateStatus(idOrSlug: string): void {
+    if (!this.auth.isAuthenticated() || this.preview()) return;
+    this.certificateLoading.set(true);
+    this.certificateError.set('');
+    this.certificateService.getMyCertificateForEvent(idOrSlug).subscribe({
+      next: (status) => {
+        this.certificateStatus.set(status);
+        this.certificateLoading.set(false);
+      },
+      error: () => {
+        this.certificateLoading.set(false);
+        this.certificateError.set('Unable to load certificate status right now.');
+      },
+    });
+  }
+
+  retryCertificate(): void {
+    const idOrSlug = this.event()?.id || this.event()?.slug;
+    if (!idOrSlug) return;
+    this.certificateLoading.set(true);
+    this.certificateError.set('');
+    this.certificateService.retryMyCertificateForEvent(idOrSlug).subscribe({
+      next: (status) => {
+        this.certificateStatus.set(status);
+        this.certificateLoading.set(false);
+      },
+      error: () => {
+        this.certificateLoading.set(false);
+        this.certificateError.set('Certificate generation could not be completed. Please try again.');
       },
     });
   }

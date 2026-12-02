@@ -92,12 +92,14 @@ export class Login implements OnInit {
       },
       error: (err) => {
         this.isLoading = false;
-        this.errorMessage =
-          err?.error?.message ??
-          (err?.status === 0
-            ? 'Unable to connect to the authentication server.'
-            : 'Invalid email or password');
-        this.loginForm.patchValue({ password: '' });
+        const isNetworkFailure =
+          err?.status === 0 || err?.error?.message === 'Failed to fetch';
+        this.errorMessage = isNetworkFailure
+          ? 'Unable to connect to the backend server. Make sure the backend is running on port 5000.'
+          : (err?.error?.message ?? 'Invalid email or password');
+        if (!isNetworkFailure) {
+          this.loginForm.patchValue({ password: '' });
+        }
       },
     });
   }

@@ -9,6 +9,7 @@ export interface CreateSubBoothPayload {
   name: string;
   location?: string;
   allowMultipleScans?: boolean;
+  requiredForCertification?: boolean;
 }
 
 export interface CreateCheckpointPayload {
@@ -18,6 +19,7 @@ export interface CreateCheckpointPayload {
   type?: StaffCheckpoint['type'];
   allowMultipleScans?: boolean;
   requireMainEntry?: boolean;
+  requiredForCertification?: boolean;
 }
 
 export type UpdateCheckpointPayload = Partial<Omit<CreateCheckpointPayload, 'eventId'>>;

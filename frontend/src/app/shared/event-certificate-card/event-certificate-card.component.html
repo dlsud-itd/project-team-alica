@@ -1,0 +1,177 @@
+<section class="cert-card-box" aria-label="Event Certificate">
+  @if (loading()) {
+    <div class="cert-row cert-row--loading" role="status">
+      <div class="spinner-sm" aria-hidden="true"></div>
+      <div>
+        <h3 class="cert-title">Certificate</h3>
+        <p class="cert-desc">Checking certification eligibility and preparing your certificate…</p>
+      </div>
+    </div>
+  } @else if (error()) {
+    <div class="cert-row cert-row--error" role="alert">
+      <div>
+        <h3 class="cert-title">Certificate</h3>
+        <p class="cert-desc">{{ error() }}</p>
+      </div>
+      <button type="button" class="btn-cert-secondary" (click)="retry.emit()">Retry</button>
+    </div>
+  } @else if (status(); as st) {
+    @if (st.state === 'READY' && st.certificate; as cert) {
+      <div class="cert-unlocked">
+        <div class="cert-unlocked-head">
+          <div class="cert-unlocked-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="12" cy="8" r="6"></circle>
+              <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"></path>
+            </svg>
+          </div>
+          <div>
+            <span class="cert-eyebrow">CERTIFICATE UNLOCKED!</span>
+            <h3 class="cert-title">Certificate Unlocked!</h3>
+            <p class="cert-desc">
+              Congratulations! You have completed all the required certification activities for this event. Your certificate is ready.
+            </p>
+          </div>
+        </div>
+
+        <div class="cert-meta-bar">
+          <div class="cert-meta-item">
+            <span class="meta-lbl">Recipient</span>
+            <strong class="meta-val">{{ cert.attendeeName }}</strong>
+          </div>
+          <div class="cert-meta-item">
+            <span class="meta-lbl">Certificate ID</span>
+            <code class="meta-code">{{ cert.certificateCode }}</code>
+          </div>
+          <div class="cert-meta-item">
+            <span class="meta-lbl">Issued On</span>
+            <span class="meta-val">{{ cert.issuedAt | date: 'mediumDate' }}</span>
+          </div>
+        </div>
+
+        @if (actionError()) {
+          <p class="cert-inline-error" role="alert">{{ actionError() }}</p>
+        }
+
+        <div class="cert-actions">
+          <button
+            type="button"
+            class="btn-cert-secondary"
+            (click)="viewCertificate(cert)"
+          >
+            View Certificate
+          </button>
+          <button
+            type="button"
+            class="btn-cert-primary"
+            [disabled]="downloading()"
+            (click)="downloadCertificate(cert)"
+          >
+            {{ downloading() ? 'Downloading…' : 'Download Certificate (PDF)' }}
+          </button>
+        </div>
+      </div>
+    } @else if (st.state === 'GENERATION_FAILED') {
+      <div class="cert-locked cert-locked--error" role="alert">
+        <div>
+          <span class="cert-eyebrow">CERTIFICATE</span>
+          <h3 class="cert-title">Certificate generation failed</h3>
+          <p class="cert-desc">{{ st.message }}</p>
+        </div>
+        <button type="button" class="btn-cert-primary" (click)="retry.emit()">
+          Retry Certificate Generation
+        </button>
+      </div>
+    } @else if (st.state === 'TEMPLATE_UNAVAILABLE') {
+      <div class="cert-locked">
+        <div>
+          <span class="cert-eyebrow">CERTIFICATE</span>
+          <h3 class="cert-title">Certificate template not yet activated</h3>
+          <p class="cert-desc">{{ st.message }}</p>
+        </div>
+      </div>
+    } @else if (st.state === 'NO_REQUIRED_BOOTHS') {
+      <div class="cert-locked">
+        <div>
+          <span class="cert-eyebrow">CERTIFICATE</span>
+          <h3 class="cert-title">No certificate requirements configured</h3>
+          <p class="cert-desc">{{ st.message }}</p>
+        </div>
+      </div>
+    } @else if (st.state === 'IN_PROGRESS') {
+      <div class="cert-locked">
+        <div>
+          <span class="cert-eyebrow">CERTIFICATE</span>
+          <h3 class="cert-title">Not yet available</h3>
+          <p class="cert-desc">
+            Complete all required certification booths to unlock your certificate.
+          </p>
+          @if (certSummary(); as c) {
+            <p class="cert-progress-note">
+              <strong>{{ c.requiredVisitedCount }} of {{ c.requiredTotalCount }} required booths completed</strong>
+              ({{ remainingCount() }} remaining).
+            </p>
+          }
+        </div>
+      </div>
+    }
+  } @else if (certSummary(); as c) {
+    @if (c.hasRequiredBooths && !c.eligible) {
+      <div class="cert-locked">
+        <div>
+          <span class="cert-eyebrow">CERTIFICATE</span>
+          <h3 class="cert-title">Not yet available</h3>
+          <p class="cert-desc">Complete all required certification booths to unlock your certificate.</p>
+          <p class="cert-progress-note">
+            <strong>{{ c.requiredVisitedCount }} of {{ c.requiredTotalCount }} required booths completed</strong>
+            ({{ remainingCount() }} remaining).
+          </p>
+        </div>
+      </div>
+    }
+  }
+</section>
+
+<!-- In-app Certificate Viewer Modal -->
+@if (viewerOpen() && status()?.certificate; as cert) {
+  <div class="cert-modal-backdrop" (click)="closeViewer()" role="dialog" aria-modal="true" aria-labelledby="cert-viewer-title">
+    <div class="cert-modal-card" (click)="$event.stopPropagation()">
+      <header class="cert-modal-header">
+        <div>
+          <h3 id="cert-viewer-title" class="cert-modal-title">{{ cert.eventName }}</h3>
+          <p class="cert-modal-sub">{{ cert.attendeeName }} · Certificate ID: {{ cert.certificateCode }}</p>
+        </div>
+        <button type="button" class="btn-modal-close" (click)="closeViewer()" aria-label="Close certificate viewer">
+          ×
+        </button>
+      </header>
+
+      <div class="cert-modal-body">
+        @if (viewerLoading()) {
+          <div class="viewer-loading">
+            <div class="spinner-sm" aria-hidden="true"></div>
+            <span>Rendering your certificate…</span>
+          </div>
+        } @else if (viewerError()) {
+          <div class="cert-inline-error" role="alert">{{ viewerError() }}</div>
+        } @else if (viewerImageUrl(); as imgSrc) {
+          <img [src]="imgSrc" [alt]="'Certificate for ' + cert.attendeeName" class="viewer-cert-img" />
+        } @else if (viewerPdfSafeUrl(); as pdfUrl) {
+          <iframe [src]="pdfUrl" title="Certificate PDF Viewer" class="viewer-pdf-frame"></iframe>
+        }
+      </div>
+
+      <footer class="cert-modal-footer">
+        <button type="button" class="btn-cert-secondary" (click)="closeViewer()">Close</button>
+        <button
+          type="button"
+          class="btn-cert-primary"
+          [disabled]="downloading()"
+          (click)="downloadCertificate(cert)"
+        >
+          {{ downloading() ? 'Downloading…' : 'Download PDF' }}
+        </button>
+      </footer>
+    </div>
+  </div>
+}

@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import { randomInt } from 'node:crypto';
@@ -35,6 +36,7 @@ import {
   FACE_MATCH_THRESHOLD,
 } from '../checkpoints/checkpoints.service.js';
 import { GuestInvitationMailer } from './guest-invitation-mailer.service.js';
+import { CertificatesService } from '../certificates/certificates.service.js';
 import { generateTicketCode } from '../../common/ticket-code.js';
 import {
   normalizeCategoryName,
@@ -165,8 +167,10 @@ export interface EventDetailResponseDto extends EventResponseDto {
     name: string;
     location: string | null;
     type: string;
+    parentId: string | null;
     allowMultipleScans: boolean;
     requireMainEntry: boolean;
+    requiredForCertification: boolean;
   }[];
   schedule: EventScheduleItemDto[];
   speakers: EventSpeakerDto[];
@@ -266,6 +270,7 @@ export interface EventCheckpointDto {
   type: string;
   allowMultipleScans: boolean;
   requireMainEntry: boolean;
+  requiredForCertification: boolean;
   cooldownSeconds: number;
   eventId: string;
   eventName: string;
@@ -375,6 +380,7 @@ export interface CreateEventBoothDto {
   location?: string;
   allowMultipleScans?: boolean;
   requireMainEntry?: boolean;
+  requiredForCertification?: boolean;
 }
 
 export interface CreateEventStaffAssignmentDto {
@@ -437,6 +443,7 @@ export class EventsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly invitationMailer: GuestInvitationMailer,
+    @Optional() private readonly certificatesService?: CertificatesService,
   ) {}
 
   async previewGuestFile(
@@ -1090,8 +1097,10 @@ export class EventsService {
             name: true,
             location: true,
             type: true,
+            parentId: true,
             allowMultipleScans: true,
             requireMainEntry: true,
+            requiredForCertification: true,
           },
         },
       },
@@ -1210,8 +1219,10 @@ export class EventsService {
         name: c.name,
         location: c.location,
         type: c.type,
+        parentId: c.parentId ?? null,
         allowMultipleScans: c.allowMultipleScans,
         requireMainEntry: c.requireMainEntry,
+        requiredForCertification: Boolean(c.requiredForCertification),
       })),
       schedule,
       speakers,
@@ -1754,6 +1765,7 @@ export class EventsService {
             type: CheckpointType.BOOTH,
             allowMultipleScans: booth.allowMultipleScans ?? true,
             requireMainEntry: booth.requireMainEntry ?? false,
+            requiredForCertification: booth.requiredForCertification ?? false,
           },
         });
         checkpointMap.set(boothName.toLowerCase(), createdBooth);
@@ -2657,6 +2669,7 @@ export class EventsService {
       type: c.type,
       allowMultipleScans: c.allowMultipleScans,
       requireMainEntry: c.requireMainEntry,
+      requiredForCertification: Boolean(c.requiredForCertification),
       cooldownSeconds: resolveCheckpointCooldownSeconds(c),
       eventId: event.id,
       eventName: event.title,
@@ -2810,6 +2823,14 @@ export class EventsService {
           this.prisma,
           outcome.attendee.ticketCode,
         );
+        if (
+          progress?.certification?.hasRequiredBooths &&
+          progress.certification.eligible
+        ) {
+          await this.certificatesService?.tryAutoIssueForTicketCode(
+            outcome.attendee.ticketCode,
+          );
+        }
       } catch (err) {
         this.logger.debug(`Progress summary unavailable: ${String(err)}`);
       }

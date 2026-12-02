@@ -1,0 +1,53 @@
+<div class="verify-page">
+  <div class="verify-card">
+    @if (loading()) {
+      <div class="verify-state" role="status">
+        <div class="spinner" aria-hidden="true"></div>
+        <h1>Verifying Certificate…</h1>
+        <p>Checking authenticity for <code>{{ queriedCode() }}</code>.</p>
+      </div>
+    } @else if (error()) {
+      <div class="verify-state verify-invalid" role="alert">
+        <div class="status-badge status-badge--invalid">Invalid or Not Found</div>
+        <h1>Certificate Could Not Be Verified</h1>
+        <p>{{ error() }}</p>
+        <a routerLink="/events" class="btn-back">Browse Events</a>
+      </div>
+    } @else if (result(); as cert) {
+      <div class="verify-header">
+        <div class="status-badge status-badge--valid">Verified Authentic Certificate</div>
+        <h1 class="verify-title">{{ cert.eventName }}</h1>
+        <p class="verify-subtitle">
+          Issued through Checkpoint Event Verification
+        </p>
+      </div>
+
+      <dl class="verify-details">
+        <div class="detail-row">
+          <dt>Certificate ID</dt>
+          <dd><code>{{ cert.certificateCode }}</code></dd>
+        </div>
+        <div class="detail-row">
+          <dt>Recipient Name</dt>
+          <dd><strong>{{ cert.attendeeName }}</strong></dd>
+        </div>
+        <div class="detail-row">
+          <dt>Event</dt>
+          <dd>{{ cert.eventName }}</dd>
+        </div>
+        <div class="detail-row">
+          <dt>Event Date</dt>
+          <dd>{{ cert.eventDateText }}</dd>
+        </div>
+        <div class="detail-row">
+          <dt>Date Issued</dt>
+          <dd>{{ cert.issuedAt | date: 'longDate' }}</dd>
+        </div>
+      </dl>
+
+      <footer class="verify-footer">
+        <a routerLink="/events" class="btn-back">Explore Events on Checkpoint</a>
+      </footer>
+    }
+  </div>
+</div>

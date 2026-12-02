@@ -82,6 +82,7 @@ export class EventStationsComponent implements OnInit {
   readonly formType = signal<CheckpointType>('BOOTH');
   readonly formMultiScan = signal(false);
   readonly formRequireEntry = signal(false);
+  readonly formRequiredForCertification = signal(false);
   readonly saving = signal(false);
   readonly formError = signal('');
 
@@ -153,6 +154,11 @@ export class EventStationsComponent implements OnInit {
     return this.formType() !== 'MAIN_ENTRY';
   });
 
+  /** Only passport stamp stations (booths & sessions) can be required for certification. */
+  readonly formShowsCertificationRule = computed(
+    () => this.formType() === 'BOOTH' || this.formType() === 'SESSION',
+  );
+
   ngOnInit(): void {
     this.route.parent?.paramMap.subscribe((params) => {
       const id = params.get('eventId') ?? '';
@@ -190,11 +196,19 @@ export class EventStationsComponent implements OnInit {
   }
 
   openCreate(type: CheckpointType): void {
-    this.resetForm({ mode: 'create', type }, '', '', type, type === 'BOOTH', false);
+    this.resetForm({ mode: 'create', type }, '', '', type, type === 'BOOTH', false, false);
   }
 
   openSub(parent: StaffCheckpoint): void {
-    this.resetForm({ mode: 'sub', parent }, '', '', 'BOOTH', parent.allowMultipleScans, parent.requireMainEntry);
+    this.resetForm(
+      { mode: 'sub', parent },
+      '',
+      '',
+      'BOOTH',
+      parent.allowMultipleScans,
+      parent.requireMainEntry,
+      false,
+    );
   }
 
   openEdit(station: StaffCheckpoint): void {
@@ -205,6 +219,7 @@ export class EventStationsComponent implements OnInit {
       station.type,
       station.allowMultipleScans,
       station.requireMainEntry,
+      Boolean(station.requiredForCertification),
     );
   }
 
@@ -220,6 +235,7 @@ export class EventStationsComponent implements OnInit {
     type: CheckpointType,
     multiScan: boolean,
     requireEntry: boolean,
+    requiredForCertification: boolean,
   ): void {
     this.removingId.set(null);
     this.form.set(form);
@@ -228,6 +244,7 @@ export class EventStationsComponent implements OnInit {
     this.formType.set(type);
     this.formMultiScan.set(multiScan);
     this.formRequireEntry.set(requireEntry);
+    this.formRequiredForCertification.set(requiredForCertification);
     this.formError.set('');
   }
 
@@ -244,6 +261,8 @@ export class EventStationsComponent implements OnInit {
     const location = this.formLocation().trim();
     const type = this.formType();
     const requireMainEntry = type === 'MAIN_ENTRY' ? false : this.formRequireEntry();
+    const isStampStation = type === 'BOOTH' || type === 'SESSION';
+    const requiredForCertification = isStampStation ? this.formRequiredForCertification() : false;
 
     const request =
       f.mode === 'create'
@@ -254,17 +273,20 @@ export class EventStationsComponent implements OnInit {
             location: location || undefined,
             allowMultipleScans: this.formMultiScan(),
             requireMainEntry,
+            requiredForCertification,
           })
         : f.mode === 'sub'
           ? this.stationsApi.create(f.parent.id, {
               name,
               location: location || undefined,
               allowMultipleScans: this.formMultiScan(),
+              requiredForCertification,
             })
           : this.stationsApi.update(f.station.id, {
               name,
               location,
               allowMultipleScans: this.formMultiScan(),
+              requiredForCertification,
               ...(this.formTypeEditable() ? { type, requireMainEntry } : {}),
             });
 

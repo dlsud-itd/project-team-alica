@@ -13,6 +13,7 @@ export interface StaffCheckpoint {
   type: CheckpointType;
   allowMultipleScans: boolean;
   requireMainEntry: boolean;
+  requiredForCertification?: boolean;
   cooldownSeconds?: number;
   eventId: string;
   eventName: string;

@@ -3,10 +3,11 @@ import { EventsController } from './events.controller.js';
 import { EventsService } from './events.service.js';
 import { PrismaModule } from '../../prisma/prisma.module.js';
 import { AuthModule } from '../auth/auth.module.js';
+import { CertificatesModule } from '../certificates/certificates.module.js';
 import { GuestInvitationMailer } from './guest-invitation-mailer.service.js';
 
 @Module({
-  imports: [PrismaModule, AuthModule],
+  imports: [PrismaModule, AuthModule, CertificatesModule],
   controllers: [EventsController],
   providers: [EventsService, GuestInvitationMailer],
   exports: [EventsService],

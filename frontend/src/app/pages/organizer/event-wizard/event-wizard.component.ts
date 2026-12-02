@@ -252,6 +252,8 @@ export class EventWizardComponent {
   readonly boothLocation = signal('');
   readonly boothRequireMainEntry = signal(false);
   readonly boothAllowMultiScan = signal(true);
+  readonly boothRequiredForCertification = signal(false);
+  readonly editingBoothIndex = signal<number | null>(null);
   readonly boothError = signal('');
 
   // --- Step 4: Staff & Scanner Access ---
@@ -433,30 +435,79 @@ export class EventWizardComponent {
       this.boothError.set('Booth / Station name is required.');
       return;
     }
-    if (this.booths().some((b) => b.name.toLowerCase() === name.toLowerCase())) {
+
+    const editIdx = this.editingBoothIndex();
+    const duplicate = this.booths().some(
+      (b, i) => i !== editIdx && b.name.toLowerCase() === name.toLowerCase(),
+    );
+    if (duplicate) {
       this.boothError.set('A booth with this name already exists.');
       return;
     }
 
-    this.booths.update((list) => [
-      ...list,
-      {
-        name,
-        location: this.boothLocation().trim() || undefined,
-        allowMultipleScans: this.boothAllowMultiScan(),
-        requireMainEntry: this.boothRequireMainEntry(),
-      },
-    ]);
+    const updatedBooth: WizardBooth = {
+      name,
+      location: this.boothLocation().trim() || undefined,
+      allowMultipleScans: this.boothAllowMultiScan(),
+      requireMainEntry: this.boothRequireMainEntry(),
+      requiredForCertification: this.boothRequiredForCertification(),
+    };
 
+    if (editIdx !== null) {
+      const previous = this.booths()[editIdx];
+      this.booths.update((list) =>
+        list.map((b, i) => (i === editIdx ? { ...b, ...updatedBooth } : b)),
+      );
+      if (previous && previous.name !== name) {
+        this.staffAssignments.update((list) =>
+          list.map((s) =>
+            s.accessLevel === 'SPECIFIC_BOOTH' &&
+            s.checkpointName?.toLowerCase() === previous.name.toLowerCase()
+              ? { ...s, checkpointName: name }
+              : s,
+          ),
+        );
+      }
+    } else {
+      this.booths.update((list) => [...list, updatedBooth]);
+    }
+
+    this.resetBoothForm();
+  }
+
+  editBooth(index: number): void {
+    const booth = this.booths()[index];
+    if (!booth) return;
+    this.editingBoothIndex.set(index);
+    this.boothName.set(booth.name);
+    this.boothLocation.set(booth.location ?? '');
+    this.boothRequireMainEntry.set(Boolean(booth.requireMainEntry));
+    this.boothAllowMultiScan.set(booth.allowMultipleScans ?? true);
+    this.boothRequiredForCertification.set(Boolean(booth.requiredForCertification));
+    this.boothError.set('');
+  }
+
+  cancelBoothEdit(): void {
+    this.resetBoothForm();
+  }
+
+  private resetBoothForm(): void {
+    this.editingBoothIndex.set(null);
     this.boothName.set('');
     this.boothLocation.set('');
     this.boothRequireMainEntry.set(false);
     this.boothAllowMultiScan.set(true);
+    this.boothRequiredForCertification.set(false);
     this.boothError.set('');
   }
 
   removeBooth(index: number): void {
     const removed = this.booths()[index];
+    if (this.editingBoothIndex() === index) {
+      this.resetBoothForm();
+    } else if (this.editingBoothIndex() !== null && this.editingBoothIndex()! > index) {
+      this.editingBoothIndex.update((i) => (i !== null ? i - 1 : null));
+    }
     this.booths.update((list) => list.filter((_, i) => i !== index));
     if (removed) {
       this.staffAssignments.update((list) =>

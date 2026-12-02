@@ -110,16 +110,27 @@ describe('EventWizardComponent', () => {
 
   it('configures booths in Step 3', () => {
     component.currentStep.set(3);
+    expect(component.boothRequiredForCertification()).toBe(false);
 
     component.boothName.set('Robotics Showcase');
     component.boothLocation.set('Hall A');
     component.boothRequireMainEntry.set(true);
+    component.boothRequiredForCertification.set(true);
     component.addBooth();
 
     expect(component.booths().length).toBe(1);
     expect(component.booths()[0].name).toBe('Robotics Showcase');
     expect(component.booths()[0].location).toBe('Hall A');
     expect(component.booths()[0].requireMainEntry).toBe(true);
+    expect(component.booths()[0].requiredForCertification).toBe(true);
+    expect(component.boothRequiredForCertification()).toBe(false);
+
+    // Edit existing booth in wizard and toggle certification off
+    component.editBooth(0);
+    expect(component.boothRequiredForCertification()).toBe(true);
+    component.boothRequiredForCertification.set(false);
+    component.addBooth();
+    expect(component.booths()[0].requiredForCertification).toBe(false);
 
     component.removeBooth(0);
     expect(component.booths().length).toBe(0);

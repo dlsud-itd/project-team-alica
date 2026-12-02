@@ -11,31 +11,34 @@
 
 .tabs {
   display: inline-flex;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   gap: 0.2rem;
   padding: 0.2rem;
-  border: 1px solid #e1e6e4;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: #f7f9f8;
+  background: var(--surface-subtle);
 }
 
 .tab {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  min-height: 28px;
-  padding: 0 0.7rem;
+  min-height: 32px;
+  padding: 0 12px;
   border: 0;
   border-radius: 6px;
-  color: #5d6864;
+  color: var(--ink-2);
   background: transparent;
   font: inherit;
-  font-size: 0.64rem;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease;
 
   &:hover {
-    color: #14785f;
+    color: var(--brand);
   }
 
   &:focus-visible {
@@ -45,7 +48,7 @@
 }
 
 .tab-active {
-  color: #14785f;
+  color: var(--brand);
   background: #fff;
   box-shadow: 0 1px 3px rgba(27, 44, 38, 0.08);
 }
@@ -54,9 +57,9 @@
   min-width: 18px;
   padding: 0.05rem 0.35rem;
   border-radius: 999px;
-  color: #567168;
-  background: #e6efeb;
-  font-size: 0.56rem;
+  color: var(--brand);
+  background: var(--brand-soft);
+  font-size: 11px;
   text-align: center;
 }
 
@@ -71,8 +74,13 @@
   margin-bottom: 1rem;
 
   small {
-    color: #7b8581;
-    font-size: 0.64rem;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .preview-link {
+    margin-left: auto;
+    font-size: 13px;
   }
 }
 
@@ -82,23 +90,23 @@
   gap: 0.85rem 1rem;
   margin: 0 0 1.2rem;
   padding: 1rem;
-  border: 1px solid #edf0ef;
+  border: 1px solid var(--line);
   border-radius: 10px;
-  background: #f9fbfa;
+  background: var(--surface-subtle);
 
   dt {
     margin-bottom: 0.2rem;
-    color: #78817e;
-    font-size: 0.57rem;
+    color: var(--muted);
+    font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
   }
 
   dd {
     margin: 0;
-    color: #2b3532;
-    font-size: 0.72rem;
+    color: var(--ink);
+    font-size: 14px;
     white-space: pre-line;
   }
 }
@@ -121,4 +129,21 @@
 .edit-dialog-actions .button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.organizer-link {
+  color: var(--brand);
+  font-weight: 700;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+// Failed loads reuse the notice layout but read as errors, not successes.
+.notice-error {
+  border-color: #fecaca;
+  color: #991b1b;
+  background-color: #fef2f2;
 }

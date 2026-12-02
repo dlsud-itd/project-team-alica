@@ -1,0 +1,262 @@
+<div class="dashboard-shell">
+  <main class="dashboard">
+    <a class="back-link" routerLink="/admin/users">← All users</a>
+
+    @if (error()) {
+      <div class="empty-state">
+        <span aria-hidden="true">⌕</span>
+        <h3>{{ error() }}</h3>
+      </div>
+    } @else if (user(); as user) {
+      <header class="page-header">
+        <div class="event-name-cell">
+          <span class="event-avatar profile-avatar" aria-hidden="true">{{ user.fullName.slice(0, 1) }}</span>
+          <div>
+            <p class="eyebrow">USER PROFILE</p>
+            <h1>{{ user.fullName }}</h1>
+            <p class="subtitle">{{ user.email }}</p>
+            <div class="badge-row">
+              @if (user.isAdmin) {
+                <span class="approval-badge approval-approved">Admin</span>
+              }
+              @if (!user.isActive) {
+                <span class="approval-badge approval-rejected">Inactive</span>
+              }
+              @if (user.mustChangePassword) {
+                <span class="approval-badge approval-pending">Password reset pending</span>
+              }
+            </div>
+          </div>
+        </div>
+        <div class="header-actions">
+          @if (user.isAdmin) {
+            <button
+              type="button"
+              class="button button-danger"
+              [disabled]="isSelf()"
+              [title]="isSelf() ? 'You cannot remove your own admin access' : ''"
+              (click)="ask('revoke-admin')"
+            >
+              Remove admin
+            </button>
+          } @else {
+            <button type="button" class="button button-secondary" (click)="ask('grant-admin')">Make admin</button>
+          }
+          @if (user.mustChangePassword) {
+            <button type="button" class="button button-secondary" (click)="ask('cancel-reset')">Cancel password reset</button>
+          } @else {
+            <button type="button" class="button button-secondary" (click)="ask('force-reset')">Require new password</button>
+          }
+          @if (user.isActive) {
+            <button
+              type="button"
+              class="button button-danger"
+              [disabled]="isSelf()"
+              [title]="isSelf() ? 'You cannot deactivate your own account' : ''"
+              (click)="ask('deactivate')"
+            >
+              Deactivate
+            </button>
+          } @else {
+            <button type="button" class="button button-primary" (click)="ask('reactivate')">Reactivate</button>
+          }
+        </div>
+      </header>
+
+      @if (notice()) {
+        <div class="notice" role="status">
+          <span>{{ notice() }}</span>
+          <button type="button" class="notice-close" (click)="notice.set('')" aria-label="Dismiss notice">×</button>
+        </div>
+      }
+
+      <dl class="detail-list">
+        <div>
+          <dt>Student ID</dt>
+          <dd>{{ user.studentId || '—' }}</dd>
+        </div>
+        <div>
+          <dt>Affiliation</dt>
+          <dd>{{ user.affiliation || '—' }}</dd>
+        </div>
+        <div>
+          <dt>Contact number</dt>
+          <dd>{{ user.contactNumber || '—' }}</dd>
+        </div>
+        <div>
+          <dt>Face ID</dt>
+          <dd>{{ user.faceRegisteredAt ? 'Registered ' + (user.faceRegisteredAt | date: 'MMM d, y') : 'Not registered' }}</dd>
+        </div>
+        <div>
+          <dt>Joined</dt>
+          <dd>{{ user.createdAt | date: 'MMM d, y, h:mm a' }}</dd>
+        </div>
+        <div>
+          <dt>Last updated</dt>
+          <dd>{{ user.updatedAt | date: 'MMM d, y, h:mm a' }}</dd>
+        </div>
+      </dl>
+
+      <section class="events-section">
+        <div class="section-heading">
+          <div>
+            <h2>Organizes</h2>
+            <p>Events this user owns or co-organizes.</p>
+          </div>
+          <span class="event-count">{{ user.organizedEvents.length }} {{ user.organizedEvents.length === 1 ? 'event' : 'events' }}</span>
+        </div>
+        @if (user.organizedEvents.length) {
+          <div class="event-table-wrap">
+            <table class="event-table">
+              <thead>
+                <tr>
+                  <th scope="col">EVENT</th>
+                  <th scope="col">ROLE</th>
+                  <th scope="col">DATE</th>
+                  <th scope="col">APPROVAL</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (event of user.organizedEvents; track event.id) {
+                  <tr>
+                    <td><a [routerLink]="['/events', event.slug]">{{ event.title }}</a></td>
+                    <td>{{ event.isOwner ? 'Owner' : 'Co-organizer' }}</td>
+                    <td>{{ event.startDate | date: 'MMM d, y' }}</td>
+                    <td>
+                      <span class="approval-badge" [class]="'approval-' + event.approvalStatus.toLowerCase()">
+                        {{ event.approvalStatus | titlecase }}
+                      </span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p class="muted section-empty">Not organizing any events.</p>
+        }
+      </section>
+
+      <section class="events-section">
+        <div class="section-heading">
+          <div>
+            <h2>Staffs</h2>
+            <p>Events and stations this user is assigned to scan.</p>
+          </div>
+          <span class="event-count">{{ user.staffedEvents.length }} {{ user.staffedEvents.length === 1 ? 'event' : 'events' }}</span>
+        </div>
+        @if (user.staffedEvents.length) {
+          <div class="event-table-wrap">
+            <table class="event-table">
+              <thead>
+                <tr>
+                  <th scope="col">EVENT</th>
+                  <th scope="col">STATIONS</th>
+                  <th scope="col">DATE</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (event of user.staffedEvents; track event.id) {
+                  <tr>
+                    <td><a [routerLink]="['/events', event.slug]">{{ event.title }}</a></td>
+                    <td>{{ event.stations.length ? event.stations.join(', ') : 'All stations' }}</td>
+                    <td>{{ event.startDate | date: 'MMM d, y' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p class="muted section-empty">Not assigned as staff.</p>
+        }
+      </section>
+
+      <section class="events-section">
+        <div class="section-heading">
+          <div>
+            <h2>Tickets</h2>
+            <p>Events this user registered for.</p>
+          </div>
+          <span class="event-count">{{ user.tickets.length }} {{ user.tickets.length === 1 ? 'ticket' : 'tickets' }}</span>
+        </div>
+        @if (user.tickets.length) {
+          <div class="event-table-wrap">
+            <table class="event-table">
+              <thead>
+                <tr>
+                  <th scope="col">EVENT</th>
+                  <th scope="col">TICKET</th>
+                  <th scope="col">STATUS</th>
+                  <th scope="col">REGISTERED</th>
+                  <th scope="col">FIRST CHECK-IN</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (ticket of user.tickets; track ticket.id) {
+                  <tr>
+                    <td><a [routerLink]="['/events', ticket.event.slug]">{{ ticket.event.title }}</a></td>
+                    <td>
+                      <div class="date-cell">
+                        <strong>{{ ticket.ticketCode }}</strong>
+                        <small>{{ ticket.ticketType | titlecase }}</small>
+                      </div>
+                    </td>
+                    <td>
+                      <span
+                        class="approval-badge"
+                        [class.approval-approved]="ticket.status === 'CHECKED_IN'"
+                        [class.approval-pending]="ticket.status === 'REGISTERED'"
+                        [class.approval-rejected]="ticket.status === 'CANCELLED'"
+                      >
+                        {{ ticket.status === 'CHECKED_IN' ? 'Checked in' : (ticket.status | titlecase) }}
+                      </span>
+                    </td>
+                    <td>{{ ticket.createdAt | date: 'MMM d, y' }}</td>
+                    <td>{{ ticket.firstScannedAt ? (ticket.firstScannedAt | date: 'MMM d, h:mm a') : '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p class="muted section-empty">No tickets yet.</p>
+        }
+      </section>
+    } @else {
+      <div class="empty-state">
+        <span aria-hidden="true">◷</span>
+        <h3>Loading user…</h3>
+      </div>
+    }
+  </main>
+</div>
+
+@if (pendingAction(); as action) {
+  <div class="dialog-backdrop" (click)="pending.set(null)" (keydown.escape)="pending.set(null)" tabindex="-1">
+    <section
+      class="edit-dialog review-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="action-dialog-title"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="edit-dialog-header">
+        <div>
+          <p class="eyebrow">{{ user()?.fullName }}</p>
+          <h2 id="action-dialog-title">{{ action.title }}</h2>
+          <p class="dialog-subtitle">{{ action.body }}</p>
+        </div>
+        <button class="close-dialog" type="button" aria-label="Close" (click)="pending.set(null)">×</button>
+      </div>
+      @if (actionError()) {
+        <div class="edit-alert" role="alert">{{ actionError() }}</div>
+      }
+      <div class="edit-dialog-actions">
+        <button class="button button-secondary" type="button" (click)="pending.set(null)">Cancel</button>
+        <button class="button button-primary" type="button" [disabled]="saving()" (click)="confirm()">
+          {{ saving() ? 'Saving…' : action.confirm }}
+        </button>
+      </div>
+    </section>
+  </div>
+}

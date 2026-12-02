@@ -4,3 +4,36 @@
   background-color: var(--color-bg-page, #f1f5f3);
   overflow-x: auto;
 }
+
+.admin-tabs {
+  display: flex;
+  gap: 0.25rem;
+  width: min(1200px, 100%);
+  margin: 0 auto;
+  padding: 24px 24px 0;
+
+  a {
+    padding: 6px 14px;
+    border-radius: 999px;
+    color: #5f5e5a;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover {
+      color: #0f6e56;
+    }
+
+    &.active {
+      color: #0f6e56;
+      background: #e1f5ee;
+    }
+  }
+}
+
+// Line up with the page content's mobile gutter.
+@media (max-width: 640px) {
+  .admin-tabs {
+    padding: 16px 16px 0;
+  }
+}

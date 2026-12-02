@@ -21,9 +21,16 @@ import {
   OrganizerCandidate,
   OrganizerEvent,
 } from '../../../core/organizer/organizer.models';
+import { RsvpFormBuilderComponent } from '../../../shared/rsvp-form-builder/rsvp-form-builder.component';
+import {
+  EventRsvpConfig,
+  createDefaultRsvpConfig,
+  resolveEventRsvpConfig,
+  validateRsvpConfigClient,
+} from '../../../core/models/rsvp-form.models';
 
 @Component({
-  imports: [DatePipe, ReactiveFormsModule, RouterLink],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, RsvpFormBuilderComponent],
   selector: 'app-event-settings',
   styleUrl: './event_settings.component.scss',
   templateUrl: './event_settings.component.html',
@@ -58,6 +65,12 @@ export class EventSettingsComponent implements OnInit, OnDestroy {
   readonly deleting = signal(false);
   readonly isDeleting = signal(false);
   readonly deleteError = signal('');
+
+  // RSVP Form state
+  readonly rsvpConfig = signal<EventRsvpConfig>(createDefaultRsvpConfig());
+  readonly isSavingRsvpForm = signal(false);
+  readonly rsvpFormSuccess = signal('');
+  readonly rsvpFormError = signal('');
 
   private routeSub?: Subscription;
   private pressedOutsideDialog = false;
@@ -160,6 +173,7 @@ export class EventSettingsComponent implements OnInit, OnDestroy {
       allow_walk_ins: ev.allow_walk_ins,
       require_student_id: ev.require_student_id ?? false,
     });
+    this.rsvpConfig.set(resolveEventRsvpConfig(ev));
   }
 
   savePolicies(): void {
@@ -239,6 +253,38 @@ export class EventSettingsComponent implements OnInit, OnDestroy {
         this.organizersLoading.set(false);
       },
     });
+  }
+
+  saveRsvpForm(): void {
+    const ev = this.event();
+    if (!ev) return;
+
+    const validationError = validateRsvpConfigClient(this.rsvpConfig());
+    if (validationError) {
+      this.rsvpFormError.set(validationError);
+      this.rsvpFormSuccess.set('');
+      return;
+    }
+
+    this.isSavingRsvpForm.set(true);
+    this.rsvpFormError.set('');
+    this.rsvpFormSuccess.set('');
+
+    this.organizerEvents
+      .updateEvent(ev.id, {
+        rsvp_config: this.rsvpConfig(),
+      })
+      .subscribe({
+        next: (saved) => {
+          this.isSavingRsvpForm.set(false);
+          this.rsvpConfig.set(resolveEventRsvpConfig(saved));
+          this.rsvpFormSuccess.set(`RSVP registration form for "${saved.name}" has been updated.`);
+        },
+        error: (err: { error?: { message?: string } }) => {
+          this.isSavingRsvpForm.set(false);
+          this.rsvpFormError.set(err.error?.message ?? 'Could not save RSVP form configuration.');
+        },
+      });
   }
 
   addOrganizerMember(emailInput: HTMLInputElement): void {

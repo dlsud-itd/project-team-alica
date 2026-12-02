@@ -521,4 +521,36 @@ describe('UserProfileComponent', () => {
       expect(component.isAvatarModalOpen).toBe(false);
     });
   });
+
+  it('renders submitted RSVP responses when viewing a specific ticket', () => {
+    mockUserProfileService.getProfile.mockReturnValue(
+      of({
+        ...mockProfile,
+        affiliation: 'CSCS',
+        rsvpResponses: {
+          'fld-shirt': {
+            fieldId: 'fld-shirt',
+            label: 'T-Shirt Size',
+            type: 'select',
+            value: 'L',
+          },
+          'fld-tracks': {
+            fieldId: 'fld-tracks',
+            label: 'Tracks',
+            type: 'multi_select',
+            value: ['AI', 'Cloud'],
+          },
+        },
+      }),
+    );
+
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const section = compiled.querySelector('#ticket_rsvp_responses');
+    expect(section).toBeTruthy();
+    expect(section?.textContent).toContain('T-Shirt Size');
+    expect(section?.textContent).toContain('L');
+    expect(section?.textContent).toContain('AI, Cloud');
+    expect(compiled.querySelector('#info_affiliation')?.textContent).toContain('CSCS');
+  });
 });

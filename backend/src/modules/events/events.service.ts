@@ -43,6 +43,16 @@ import {
   STANDARD_EVENT_CATEGORIES,
   type CategoryDefinition,
 } from '../../common/constants/event-taxonomy.constants.js';
+import {
+  normalizeTicketRsvpResponses,
+  resolveEventRsvpConfig,
+  type EventRsvpConfig,
+  type TicketRsvpResponses,
+} from './rsvp-form.types.js';
+import {
+  mergeRetainedArchivedFields,
+  sanitizeAndValidateRsvpConfig,
+} from './rsvp-form.validator.js';
 
 const MAX_GUEST_ROWS = 5000;
 const DEFAULT_GUEST_AFFILIATION = 'Guest / Imported Attendee';
@@ -124,6 +134,7 @@ export interface EventResponseDto {
   registeredUserIds?: string[];
   bannerImageUrl?: string | null;
   requireStudentId: boolean;
+  rsvpConfig?: EventRsvpConfig;
 }
 
 export interface EventScheduleItemDto {
@@ -207,6 +218,7 @@ export interface OrganizerEventDto {
   organizers?: EventOrganizerDto[];
   banner_image_url?: string | null;
   require_student_id?: boolean;
+  rsvp_config?: EventRsvpConfig;
   schedule?: EventScheduleItemDto[];
   speakers?: CreateEventSpeakerDto[];
 }
@@ -310,6 +322,10 @@ export interface EventRegistrantDto {
   ticket_id: string;
   registered_at: string;
   status: RegistrantStatus;
+  student_id?: string | null;
+  contact_number?: string | null;
+  affiliation?: string | null;
+  rsvp_responses?: TicketRsvpResponses | null;
 }
 
 export interface EventOrganizerDto {
@@ -331,6 +347,7 @@ export interface OrganizerCandidateDto {
 
 export class UpdateEventDto {
   require_student_id?: boolean;
+  rsvp_config?: EventRsvpConfig;
   name?: string;
   description?: string;
   venue?: string;
@@ -392,6 +409,7 @@ export interface CreateEventStaffAssignmentDto {
 
 export class CreateEventDto {
   require_student_id?: boolean;
+  rsvp_config?: EventRsvpConfig;
   name!: string;
   description?: string;
   venue!: string;
@@ -1125,6 +1143,7 @@ export class EventsService {
         tags: ev.tags ?? [],
         bannerImageUrl: ev.bannerImageUrl ?? null,
         requireStudentId: ev.requireStudentId,
+        rsvpConfig: resolveEventRsvpConfig(ev),
       };
     });
   }
@@ -1298,6 +1317,7 @@ export class EventsService {
       speakers,
       bannerImageUrl,
       requireStudentId: ev.requireStudentId,
+      rsvpConfig: resolveEventRsvpConfig(ev),
     };
   }
 
@@ -1724,6 +1744,14 @@ export class EventsService {
         ? EventApprovalStatus.APPROVED
         : EventApprovalStatus.PENDING;
 
+    const validatedRsvpConfig =
+      dto.rsvp_config !== undefined
+        ? sanitizeAndValidateRsvpConfig(dto.rsvp_config)
+        : undefined;
+    const requireStudentId = validatedRsvpConfig
+      ? validatedRsvpConfig.builtInFields.studentId === 'required'
+      : dto.require_student_id === true;
+
     const event = await this.prisma.event.create({
       data: {
         title,
@@ -1734,7 +1762,10 @@ export class EventsService {
         endDate,
         capacity,
         allowWalkIns: dto.allow_walk_ins ?? false,
-        requireStudentId: dto.require_student_id === true,
+        requireStudentId,
+        ...(validatedRsvpConfig
+          ? { rsvpConfig: validatedRsvpConfig as unknown as Prisma.InputJsonValue }
+          : {}),
         isPrivate,
         approvalStatus,
         organizerId: user.id,
@@ -1951,6 +1982,9 @@ export class EventsService {
     dto: UpdateEventDto,
   ): Promise<OrganizerEventDto> {
     const event = await this.findManageableEvent(user, eventId);
+    const registrationsCount = await this.prisma.ticket.count({
+      where: { eventId, ...ACTIVE_TICKET_FILTER },
+    });
     const data: Prisma.EventUpdateInput = {};
 
     if (dto.name !== undefined) {
@@ -1969,8 +2003,34 @@ export class EventsService {
       data.allowWalkIns = Boolean(dto.allow_walk_ins);
     }
 
-    if (dto.require_student_id !== undefined) {
-      data.requireStudentId = Boolean(dto.require_student_id);
+    if (dto.rsvp_config !== undefined) {
+      const sanitizedConfig = sanitizeAndValidateRsvpConfig(dto.rsvp_config);
+      const mergedConfig = mergeRetainedArchivedFields(
+        resolveEventRsvpConfig(event),
+        sanitizedConfig,
+        registrationsCount > 0,
+      );
+      data.rsvpConfig = mergedConfig as unknown as Prisma.InputJsonValue;
+      data.requireStudentId =
+        mergedConfig.builtInFields.studentId === 'required';
+    } else if (dto.require_student_id !== undefined) {
+      const nextRequired = Boolean(dto.require_student_id);
+      data.requireStudentId = nextRequired;
+      if (event.rsvpConfig !== null && event.rsvpConfig !== undefined) {
+        const currentConfig = resolveEventRsvpConfig(event);
+        const nextPolicy = nextRequired
+          ? 'required'
+          : currentConfig.builtInFields.studentId === 'hidden'
+            ? 'hidden'
+            : 'optional';
+        data.rsvpConfig = {
+          ...currentConfig,
+          builtInFields: {
+            ...currentConfig.builtInFields,
+            studentId: nextPolicy,
+          },
+        } as unknown as Prisma.InputJsonValue;
+      }
     }
 
     if (dto.is_private !== undefined) {
@@ -2014,10 +2074,6 @@ export class EventsService {
       data.reviewedAt = null;
       data.reviewedBy = { disconnect: true };
     }
-
-    const registrationsCount = await this.prisma.ticket.count({
-      where: { eventId, ...ACTIVE_TICKET_FILTER },
-    });
 
     if (dto.capacity !== undefined) {
       const capacity = this.parseCapacity(dto.capacity);
@@ -2432,6 +2488,7 @@ export class EventsService {
       description: ev.description ?? '',
       allow_walk_ins: ev.allowWalkIns,
       require_student_id: ev.requireStudentId,
+      rsvp_config: resolveEventRsvpConfig(ev),
       approval_status: APPROVAL_STATUS_LABELS[ev.approvalStatus],
       review_notes: ev.reviewNotes,
       reviewed_at: ev.reviewedAt?.toISOString() ?? null,
@@ -2488,6 +2545,10 @@ export class EventsService {
     ticketCode: string;
     createdAt: Date;
     status: TicketStatus;
+    studentId?: string | null;
+    contactNumber?: string | null;
+    affiliation?: string | null;
+    rsvpResponses?: Prisma.JsonValue | null;
   }): EventRegistrantDto {
     return {
       id: ticket.id,
@@ -2498,6 +2559,10 @@ export class EventsService {
       ticket_id: ticket.ticketCode,
       registered_at: ticket.createdAt.toISOString(),
       status: REGISTRANT_STATUS_LABELS[ticket.status],
+      student_id: ticket.studentId ?? null,
+      contact_number: ticket.contactNumber ?? null,
+      affiliation: ticket.affiliation ?? null,
+      rsvp_responses: normalizeTicketRsvpResponses(ticket.rsvpResponses),
     };
   }
 

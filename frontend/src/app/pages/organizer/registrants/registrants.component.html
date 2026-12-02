@@ -808,6 +808,15 @@
           <div class="dl-row"><dt>Email</dt><dd>{{ attendee.email }}</dd></div>
           <div class="dl-row"><dt>Pass Code</dt><dd><code>{{ attendee.ticket_id }}</code></dd></div>
           <div class="dl-row"><dt>Registered At</dt><dd>{{ attendee.registered_at | date: 'medium' }}</dd></div>
+          @if (attendee.student_id) {
+            <div class="dl-row"><dt>Student ID</dt><dd>{{ attendee.student_id }}</dd></div>
+          }
+          @if (attendee.contact_number) {
+            <div class="dl-row"><dt>Contact Number</dt><dd>{{ attendee.contact_number }}</dd></div>
+          }
+          @if (attendee.affiliation) {
+            <div class="dl-row"><dt>Affiliation</dt><dd>{{ attendee.affiliation }}</dd></div>
+          }
           <div class="dl-row">
             <dt>Admission Status</dt>
             <dd>
@@ -817,6 +826,22 @@
             </dd>
           </div>
         </dl>
+
+        @if (rsvpResponseEntries(attendee); as customEntries) {
+          @if (customEntries.length > 0) {
+            <div class="custom-responses-block">
+              <h3 class="custom-responses-title">Registration Responses</h3>
+              <dl class="details-dl">
+                @for (item of customEntries; track item.label) {
+                  <div class="dl-row dl-row-stack">
+                    <dt>{{ item.label }}</dt>
+                    <dd>{{ item.value }}</dd>
+                  </div>
+                }
+              </dl>
+            </div>
+          }
+        }
       </div>
 
       <footer class="modal-footer">

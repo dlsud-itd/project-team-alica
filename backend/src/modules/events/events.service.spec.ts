@@ -1334,4 +1334,120 @@ describe('EventsService', () => {
       });
     });
   });
+
+  describe('custom RSVP config', () => {
+    it('syncs requireStudentId and persists rsvpConfig on create and update', async () => {
+      const rsvpConfig = {
+        builtInFields: {
+          studentId: 'required' as const,
+          contactNumber: 'optional' as const,
+          affiliation: 'required' as const,
+        },
+        customFields: [
+          {
+            id: 'fld-diet',
+            label: 'Dietary Preference',
+            type: 'select' as const,
+            required: true,
+            options: ['None', 'Vegetarian', 'Halal'],
+          },
+        ],
+      };
+
+      prisma.event.create.mockImplementation(({ data }) =>
+        Promise.resolve({
+          ...dbEvent({
+            requireStudentId: data.requireStudentId,
+            rsvpConfig: data.rsvpConfig,
+          }),
+          organizer: ORGANIZER,
+        }),
+      );
+
+      const created = await service.create(ORGANIZER, {
+        name: 'Custom Form Summit',
+        venue: 'Main Hall',
+        starts_at: futureIso(10, 9),
+        ends_at: futureIso(10, 17),
+        capacity: 100,
+        rsvp_config: rsvpConfig,
+      });
+
+      expect(created.require_student_id).toBe(true);
+      expect(created.rsvp_config).toEqual(rsvpConfig);
+
+      prisma.event.findFirst.mockResolvedValue({
+        ...dbEvent({ rsvpConfig, requireStudentId: true }),
+        staff: [],
+        organizers: [],
+      });
+      prisma.ticket.count.mockResolvedValue(3);
+      prisma.event.update.mockImplementation(({ data }) =>
+        Promise.resolve({
+          ...dbEvent({
+            requireStudentId: data.requireStudentId,
+            rsvpConfig: data.rsvpConfig,
+          }),
+          organizer: ORGANIZER,
+          organizers: [],
+        }),
+      );
+
+      const updated = await service.update(ORGANIZER, 'evt-1', {
+        rsvp_config: {
+          builtInFields: {
+            studentId: 'hidden',
+            contactNumber: 'required',
+            affiliation: 'optional',
+          },
+          customFields: [],
+        },
+      });
+
+      expect(updated.require_student_id).toBe(false);
+      expect(updated.rsvp_config?.customFields).toHaveLength(1);
+      expect(updated.rsvp_config?.customFields[0]).toMatchObject({
+        id: 'fld-diet',
+        archived: true,
+        required: false,
+      });
+    });
+
+    it('exposes registrant custom responses in findRegistrants', async () => {
+      prisma.event.findFirst.mockResolvedValue({
+        ...dbEvent(),
+        staff: [],
+        organizers: [],
+      });
+      prisma.ticket.findMany.mockResolvedValue([
+        {
+          id: 'tkt-1',
+          eventId: 'evt-1',
+          userId: null,
+          firstName: 'Guest',
+          lastName: 'User',
+          email: 'guest@example.com',
+          ticketCode: 'CHK-GUEST1',
+          createdAt: new Date('2026-11-01T00:00:00Z'),
+          status: TicketStatus.REGISTERED,
+          studentId: null,
+          contactNumber: '09171234567',
+          affiliation: 'ACME Corp',
+          rsvpResponses: {
+            'fld-diet': {
+              fieldId: 'fld-diet',
+              label: 'Dietary Preference',
+              type: 'select',
+              value: 'Halal',
+            },
+          },
+        },
+      ]);
+
+      const registrants = await service.findRegistrants(ORGANIZER, 'evt-1');
+      expect(registrants[0].contact_number).toBe('09171234567');
+      expect(registrants[0].affiliation).toBe('ACME Corp');
+      expect(registrants[0].rsvp_responses?.['fld-diet']?.value).toBe('Halal');
+    });
+  });
 });

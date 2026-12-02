@@ -216,4 +216,41 @@ describe('EventSettingsComponent', () => {
     expect(mockOrganizerEvents.deleteEvent).toHaveBeenCalledWith('evt-settings-1');
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/hub']);
   });
+
+  it('should validate and save RSVP registration form configuration', () => {
+    component.rsvpConfig.set({
+      builtInFields: {
+        studentId: 'required',
+        contactNumber: 'optional',
+        affiliation: 'required',
+      },
+      customFields: [{ id: 'fld-1', label: '  ', type: 'short_text', required: true }],
+    });
+
+    component.saveRsvpForm();
+    expect(component.rsvpFormError()).toContain('question label');
+    expect(mockOrganizerEvents.updateEvent).not.toHaveBeenCalled();
+
+    component.rsvpConfig.set({
+      builtInFields: {
+        studentId: 'required',
+        contactNumber: 'optional',
+        affiliation: 'required',
+      },
+      customFields: [{ id: 'fld-1', label: 'Team Name', type: 'short_text', required: true }],
+    });
+
+    component.saveRsvpForm();
+    expect(mockOrganizerEvents.updateEvent).toHaveBeenCalledWith('evt-settings-1', {
+      rsvp_config: {
+        builtInFields: {
+          studentId: 'required',
+          contactNumber: 'optional',
+          affiliation: 'required',
+        },
+        customFields: [{ id: 'fld-1', label: 'Team Name', type: 'short_text', required: true }],
+      },
+    });
+    expect(component.rsvpFormSuccess()).toContain('updated');
+  });
 });

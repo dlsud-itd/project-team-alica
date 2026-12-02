@@ -1,5 +1,6 @@
 import { ProgressSummary } from '../attendee/attendee-progress.models';
 import { TicketProgress } from '../attendee/attendee-progress.models';
+import { EventRsvpConfig, TicketRsvpResponses } from '../models/rsvp-form.models';
 
 export type UUID = string;
 
@@ -37,6 +38,7 @@ export interface OrganizerEvent {
   description: string;
   allow_walk_ins: boolean;
   require_student_id?: boolean;
+  rsvp_config?: EventRsvpConfig;
   /** New events stay `Pending` (hidden from attendees) until an admin reviews them. */
   approval_status: ApprovalStatus;
   /** Admin feedback, set when an event is rejected. */
@@ -212,6 +214,7 @@ type EditableEventFields =
   | 'capacity'
   | 'allow_walk_ins'
   | 'require_student_id'
+  | 'rsvp_config'
   | 'is_private'
   | 'category'
   | 'tags'
@@ -243,6 +246,10 @@ export interface EventRegistrant {
   ticket_id: string;
   registered_at: string;
   status: RegistrationStatus;
+  student_id?: string | null;
+  contact_number?: string | null;
+  affiliation?: string | null;
+  rsvp_responses?: TicketRsvpResponses | null;
 }
 
 export interface GuestFilePreview {

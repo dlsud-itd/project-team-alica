@@ -1,3 +1,5 @@
+import { TicketRsvpResponses } from '../core/models/rsvp-form.models';
+
 export enum UserRole {
   ATTENDEE = 'ATTENDEE',
   ORGANIZER = 'ORGANIZER',
@@ -19,6 +21,7 @@ export type UserProfile = {
   lastName?: string;
   email: string;
   phoneNumber?: string;
+  affiliation?: string;
   avatarUrl?: string;
   role: UserRole;
   status: ProfileStatus;
@@ -26,6 +29,7 @@ export type UserProfile = {
   eventName?: string;
   issuedAt: string;
   qrPayload: string;
+  rsvpResponses?: TicketRsvpResponses | null;
 };
 
 export type ApiResponse<T> = {

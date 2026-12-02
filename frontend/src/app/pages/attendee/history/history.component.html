@@ -215,6 +215,13 @@
                 View QR Pass
               </button>
 
+              <a
+                [routerLink]="['/profile', rsvp.ticketCode]"
+                class="btn-ticket-details"
+              >
+                Ticket Details
+              </a>
+
               @if (rsvp.status !== 'Cancelled') {
                 <button
                   type="button"

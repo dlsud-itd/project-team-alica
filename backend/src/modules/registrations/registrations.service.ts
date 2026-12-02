@@ -16,12 +16,21 @@ import {
   findTicketByAnyCode,
   type TicketProgressDto,
 } from '../checkpoints/ticket-progress.js';
+import {
+  normalizeTicketRsvpResponses,
+  resolveEventRsvpConfig,
+  type TicketRsvpResponses,
+} from '../events/rsvp-form.types.js';
+import { validateRsvpSubmission } from '../events/rsvp-form.validator.js';
 
 export class CreateRegistrationDto {
   eventId!: string;
   fullName!: string;
   email!: string;
   studentId?: string;
+  contactNumber?: string;
+  affiliation?: string;
+  customResponses?: Record<string, unknown>;
   userId?: string;
 }
 
@@ -42,12 +51,14 @@ export interface TicketProfileDto {
   email: string;
   avatarUrl?: string;
   phoneNumber: string;
+  affiliation?: string;
   role: string;
   status: string;
   identificationNumber?: string;
   eventName?: string;
   issuedAt: string;
   qrPayload: string;
+  rsvpResponses?: TicketRsvpResponses | null;
 }
 
 export interface AttendeeRsvpDto {
@@ -67,6 +78,10 @@ export interface AttendeeRsvpDto {
   category: 'CONFERENCE' | 'HACKATHON' | 'WORKSHOP' | 'EXPO';
   categoryLabel: string;
   description: string;
+  studentId?: string | null;
+  contactNumber?: string | null;
+  affiliation?: string | null;
+  rsvpResponses?: TicketRsvpResponses | null;
 }
 
 @Injectable()
@@ -98,15 +113,17 @@ export class RegistrationsService {
       throw new NotFoundException(`Event with ID '${dto.eventId}' not found`);
     }
 
-    const studentId = dto.studentId?.trim() || null;
-    if (event.requireStudentId && !studentId) {
-      throw new BadRequestException(
-        'A student ID is required to register for this event',
-      );
-    }
+    const rsvpConfig = resolveEventRsvpConfig(event);
+    const validated = validateRsvpSubmission(rsvpConfig, {
+      studentId: dto.studentId,
+      contactNumber: dto.contactNumber,
+      affiliation: dto.affiliation,
+      customResponses: dto.customResponses,
+    });
 
+    const normalizedEmail = dto.email.trim();
     const existing = await this.prisma.ticket.findUnique({
-      where: { eventId_email: { eventId: dto.eventId, email: dto.email } },
+      where: { eventId_email: { eventId: dto.eventId, email: normalizedEmail } },
     });
     if (existing) {
       throw new ConflictException('This email is already registered for this event');
@@ -134,8 +151,13 @@ export class RegistrationsService {
       userId: dto.userId || null,
       firstName,
       lastName,
-      email: dto.email,
-      studentId,
+      email: normalizedEmail,
+      studentId: validated.studentId,
+      contactNumber: validated.contactNumber,
+      affiliation: validated.affiliation,
+      ...(validated.rsvpResponses
+        ? { rsvpResponses: validated.rsvpResponses as unknown as Prisma.InputJsonValue }
+        : {}),
       ticketType: 'STUDENT',
       ticketCode,
       // The QR encodes this exact value.
@@ -375,6 +397,10 @@ export class RegistrationsService {
       category,
       categoryLabel,
       description: event.description ?? '',
+      studentId: ticket.studentId ?? null,
+      contactNumber: ticket.contactNumber ?? null,
+      affiliation: ticket.affiliation ?? null,
+      rsvpResponses: normalizeTicketRsvpResponses(ticket.rsvpResponses),
     };
   }
 
@@ -393,13 +419,15 @@ export class RegistrationsService {
       lastName: ticket.lastName,
       email: ticket.email,
       avatarUrl: avatarUrl ?? ticket.user?.avatarUrl ?? undefined,
-      phoneNumber: '',
+      phoneNumber: ticket.contactNumber ?? '',
+      affiliation: ticket.affiliation ?? undefined,
       role: 'ATTENDEE',
       status: 'ACTIVE',
       identificationNumber: ticket.studentId || undefined,
       eventName: ticket.event?.title,
       issuedAt: ticket.createdAt.toISOString(),
       qrPayload: ticket.qrPayload,
+      rsvpResponses: normalizeTicketRsvpResponses(ticket.rsvpResponses),
     };
   }
 

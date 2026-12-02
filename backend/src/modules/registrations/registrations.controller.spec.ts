@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { GUARDS_METADATA } from '@nestjs/common/constants.js';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { RegistrationsController } from './registrations.controller.js';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { RegistrationsService } from './registrations.service.js';
@@ -96,6 +97,8 @@ describe('RegistrationsController', () => {
       ],
     })
       .overrideGuard(JwtAuthGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(ThrottlerGuard)
       .useValue({ canActivate: () => true })
       .compile();
 

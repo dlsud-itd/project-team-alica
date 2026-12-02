@@ -531,6 +531,29 @@
   border-color: #00362f;
 }
 
+.btn-ticket-details {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--color-border-light, #e2e5e9);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--color-charcoal-dark, #1a1a1a);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-ticket-details:hover {
+  background: #f1f5f3;
+  border-color: #cbd5e1;
+}
+
 .btn-cancel-rsvp {
   display: inline-flex;
   align-items: center;

@@ -109,4 +109,116 @@ describe('OrganizerRegistrants', () => {
     component.dismissRestoreDialog();
     expect(component.restoringRegistrant()).toBeNull();
   });
+
+  describe('Customizable CSV/Excel Import', () => {
+    beforeEach(() => {
+      // Simulate file upload with test columns
+      component.pendingFile.set(new File(['dummy'], 'test_students.csv', { type: 'text/csv' }));
+      component.detectedHeaders.set([
+        'first_name',
+        'last_name',
+        'email',
+        'student_id',
+        'course',
+        'year_level',
+        'section',
+        'contact',
+      ]);
+      component.sampleRows.set([
+        ['Maria', 'Santos', 'uac0255@dlsud.edu.ph', '202300255', 'BSIT', '4', 'A', '09171234567'],
+      ]);
+      component.totalFileRows.set(1);
+    });
+
+    it('should open modal to step 1 when no file is chosen, or step 2 when file exists', () => {
+      component.pendingFile.set(null);
+      component.openImportModal();
+      expect(component.mappingModalOpen()).toBe(true);
+      expect(component.importStep()).toBe(1);
+
+      component.pendingFile.set(new File(['dummy'], 'test.csv'));
+      component.openImportModal();
+      expect(component.importStep()).toBe(2);
+    });
+
+    it('should set and get column roles and unmap duplicates', () => {
+      component.setColumnRole('first_name', 'firstName');
+      component.setColumnRole('last_name', 'lastName');
+      component.setColumnRole('email', 'email');
+      component.setColumnRole('student_id', 'studentId');
+      component.setColumnRole('course', 'skip');
+
+      expect(component.getColumnRole('first_name')).toBe('firstName');
+      expect(component.getColumnRole('last_name')).toBe('lastName');
+      expect(component.getColumnRole('email')).toBe('email');
+      expect(component.getColumnRole('student_id')).toBe('studentId');
+      expect(component.getColumnRole('course')).toBe('skip');
+
+      // Reassigning email to another column should unmap the old email column
+      component.setColumnRole('course', 'email');
+      expect(component.getColumnRole('course')).toBe('email');
+      expect(component.getColumnRole('email')).toBe('skip');
+    });
+
+    it('should validate mapping when email and split names are provided', () => {
+      component.setColumnRole('first_name', 'firstName');
+      component.setColumnRole('last_name', 'lastName');
+      component.setColumnRole('email', 'email');
+
+      expect(component.isMappingValid()).toBe(true);
+      expect(component.nameMappingSummary()).toBe('first_name + last_name');
+    });
+
+    it('should validate mapping when email and single full name are provided', () => {
+      component.setColumnRole('first_name', 'fullName');
+      component.setColumnRole('email', 'email');
+
+      expect(component.isMappingValid()).toBe(true);
+      expect(component.nameMappingSummary()).toBe('first_name');
+    });
+
+    it('should invalidate mapping when required fields are missing', () => {
+      component.setColumnRole('email', 'skip');
+      component.setColumnRole('first_name', 'firstName');
+      expect(component.isMappingValid()).toBe(false);
+
+      component.setColumnRole('email', 'email');
+      component.setColumnRole('last_name', 'skip');
+      expect(component.isMappingValid()).toBe(false);
+    });
+
+    it('should handle stepper navigation across wizard steps', () => {
+      component.importStep.set(2);
+      component.setColumnRole('first_name', 'firstName');
+      component.setColumnRole('last_name', 'lastName');
+      component.setColumnRole('email', 'email');
+
+      expect(component.canGoToStep(1)).toBe(true);
+      expect(component.canGoToStep(2)).toBe(true);
+      expect(component.canGoToStep(3)).toBe(true);
+      expect(component.canGoToStep(4)).toBe(false); // No import result yet
+
+      component.nextToReview();
+      expect(component.importStep()).toBe(3);
+
+      component.backToMapping();
+      expect(component.importStep()).toBe(2);
+    });
+
+    it('should compute preview rows accurately with validation status', () => {
+      component.setColumnRole('first_name', 'firstName');
+      component.setColumnRole('last_name', 'lastName');
+      component.setColumnRole('email', 'email');
+      component.setColumnRole('student_id', 'studentId');
+      component.setColumnRole('contact', 'contactNumber');
+
+      const rows = component.previewRows();
+      expect(rows.length).toBe(1);
+      expect(rows[0].name).toBe('Maria Santos');
+      expect(rows[0].email).toBe('uac0255@dlsud.edu.ph');
+      expect(rows[0].studentId).toBe('202300255');
+      expect(rows[0].contact).toBe('09171234567');
+      expect(rows[0].isValid).toBe(true);
+    });
+  });
 });

@@ -7,6 +7,7 @@ import { Subject, of } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, finalize, switchMap } from 'rxjs/operators';
 import { OrganizerEventsService } from '../../../core/organizer/organizer-events.service';
 import {
+  EventScheduleItem,
   NewOrganizerEvent,
   OrganizerCandidate,
   OrganizerEvent,
@@ -17,6 +18,8 @@ import {
   WizardStaffAssignment,
 } from '../../../core/organizer/organizer.models';
 import { CategoryTagSelectorComponent } from '../../../shared/category-tag-selector/category-tag-selector.component';
+import { joinLocationAddress, splitLocationAddress } from '../../../shared/utils/location-address.util';
+import { computeEventDays, normalizeScheduleDay } from '../../../shared/utils/schedule-days.util';
 
 export type WizardStep = 1 | 2 | 3 | 4 | 5;
 
@@ -50,6 +53,7 @@ export class EventWizardComponent {
   readonly detailsForm = new FormGroup({
     name: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     venue: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    short_address: new FormControl('', { nonNullable: true }),
     category: new FormControl('Conference', { nonNullable: true, validators: [Validators.required] }),
     tags: new FormControl<string[]>([], { nonNullable: true }),
     starts_at: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
@@ -67,6 +71,85 @@ export class EventWizardComponent {
     this.detailsForm.controls.is_private.valueChanges,
     { initialValue: this.detailsForm.controls.is_private.value }
   );
+
+  private readonly detailsValue = toSignal(
+    this.detailsForm.valueChanges,
+    { initialValue: this.detailsForm.getRawValue() }
+  );
+
+  readonly eventDays = computed(() => {
+    const v = this.detailsValue();
+    return computeEventDays(v.starts_at, v.ends_at);
+  });
+
+  // --- Step 1: Program Schedule (Per Day) ---
+  readonly scheduleItems = signal<EventScheduleItem[]>([]);
+  readonly selectedScheduleDay = signal(1);
+  readonly activeScheduleDay = computed(() => {
+    const days = this.eventDays();
+    const current = this.selectedScheduleDay();
+    return days.some((d) => d.day === current) ? current : 1;
+  });
+  readonly visibleScheduleItems = computed(() => {
+    const day = this.activeScheduleDay();
+    return this.scheduleItems().filter((item) => normalizeScheduleDay(item.day) === day);
+  });
+  readonly scheduleTime = signal('');
+  readonly scheduleTitle = signal('');
+  readonly scheduleType = signal('SESSION');
+  readonly scheduleLocation = signal('');
+  readonly scheduleDescription = signal('');
+  readonly scheduleError = signal('');
+
+  readonly scheduleTypeOptions = [
+    { value: 'KEYNOTE', label: 'Keynote' },
+    { value: 'SESSION', label: 'Session' },
+    { value: 'WORKSHOP', label: 'Workshop' },
+    { value: 'PANEL', label: 'Panel' },
+    { value: 'BREAK', label: 'Break' },
+    { value: 'OTHER', label: 'Other' },
+  ];
+
+  selectScheduleDay(day: number): void {
+    this.selectedScheduleDay.set(day);
+    this.scheduleError.set('');
+  }
+
+  addScheduleItem(): void {
+    const time = this.scheduleTime().trim();
+    const title = this.scheduleTitle().trim();
+    if (!time || !title) {
+      this.scheduleError.set('Please enter both time and title for this program item.');
+      return;
+    }
+
+    const item: EventScheduleItem = {
+      id: `sch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      day: this.activeScheduleDay(),
+      time,
+      title,
+      type: this.scheduleType(),
+      location: this.scheduleLocation().trim() || undefined,
+      description: this.scheduleDescription().trim(),
+    };
+
+    this.scheduleItems.update((list) => [...list, item]);
+    this.scheduleTime.set('');
+    this.scheduleTitle.set('');
+    this.scheduleType.set('SESSION');
+    this.scheduleLocation.set('');
+    this.scheduleDescription.set('');
+    this.scheduleError.set('');
+  }
+
+  removeScheduleItem(id: string): void {
+    this.scheduleItems.update((list) => list.filter((item) => item.id !== id));
+  }
+
+  scheduleDayLabel(day?: number): string {
+    const d = normalizeScheduleDay(day);
+    return this.eventDays().find((opt) => opt.day === d)?.label ?? `Day ${d}`;
+  }
 
   // --- Step 1: Banner Image ---
   readonly bannerImageUrl = signal<string | null>(null);
@@ -250,6 +333,7 @@ export class EventWizardComponent {
   readonly booths = signal<WizardBooth[]>([]);
   readonly boothName = signal('');
   readonly boothLocation = signal('');
+  readonly boothShortAddress = signal('');
   readonly boothRequireMainEntry = signal(false);
   readonly boothAllowMultiScan = signal(true);
   readonly boothRequiredForCertification = signal(false);
@@ -447,7 +531,7 @@ export class EventWizardComponent {
 
     const updatedBooth: WizardBooth = {
       name,
-      location: this.boothLocation().trim() || undefined,
+      location: joinLocationAddress(this.boothLocation(), this.boothShortAddress()) || undefined,
       allowMultipleScans: this.boothAllowMultiScan(),
       requireMainEntry: this.boothRequireMainEntry(),
       requiredForCertification: this.boothRequiredForCertification(),
@@ -479,8 +563,10 @@ export class EventWizardComponent {
     const booth = this.booths()[index];
     if (!booth) return;
     this.editingBoothIndex.set(index);
+    const { primary: location, shortAddress } = splitLocationAddress(booth.location);
     this.boothName.set(booth.name);
-    this.boothLocation.set(booth.location ?? '');
+    this.boothLocation.set(location);
+    this.boothShortAddress.set(shortAddress);
     this.boothRequireMainEntry.set(Boolean(booth.requireMainEntry));
     this.boothAllowMultiScan.set(booth.allowMultipleScans ?? true);
     this.boothRequiredForCertification.set(Boolean(booth.requiredForCertification));
@@ -495,6 +581,7 @@ export class EventWizardComponent {
     this.editingBoothIndex.set(null);
     this.boothName.set('');
     this.boothLocation.set('');
+    this.boothShortAddress.set('');
     this.boothRequireMainEntry.set(false);
     this.boothAllowMultiScan.set(true);
     this.boothRequiredForCertification.set(false);
@@ -631,6 +718,9 @@ export class EventWizardComponent {
       if (this.speakerName().trim()) {
         this.addSpeaker();
       }
+      if (this.scheduleTime().trim() && this.scheduleTitle().trim()) {
+        this.addScheduleItem();
+      }
       if (this.coOrgInputText().trim() && this.isEmailFormat(this.coOrgInputText())) {
         this.addCoOrganizerEmail();
       }
@@ -683,7 +773,7 @@ export class EventWizardComponent {
     const payload: NewOrganizerEvent = {
       name: raw.name.trim(),
       description: raw.description.trim() || undefined,
-      venue: raw.venue.trim(),
+      venue: joinLocationAddress(raw.venue, raw.short_address),
       starts_at: startDate.toISOString(),
       ends_at: endDate.toISOString(),
       capacity: Number(raw.capacity),
@@ -693,6 +783,7 @@ export class EventWizardComponent {
       category: raw.category || 'Conference',
       tags: raw.tags || [],
       banner_image_url: this.bannerImageUrl() || undefined,
+      schedule: this.scheduleItems().length > 0 ? this.scheduleItems() : undefined,
       speakers: this.speakers().length > 0 ? this.speakers() : undefined,
       organizerEmails: this.coOrganizerEmails(),
       entrances: this.entrances().length > 0 ? this.entrances() : undefined,

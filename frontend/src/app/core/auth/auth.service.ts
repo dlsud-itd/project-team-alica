@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { Observable, map, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthUser, ROLE_HOME, SavedProfile, UserRole } from './auth.models';
+import { SessionResetRegistry } from './session-reset.registry';
 
 export type RegisterPayload = {
   fullName: string;
@@ -32,6 +33,14 @@ export interface ChangePasswordResponse {
 }
 
 const STORAGE_KEY = 'checkpoint.session';
+const CLIENT_STORAGE_KEYS = [
+  'checkpoint_user',
+  'registered_attendee',
+  'checkpoint_events_cache',
+  'checkpoint_events_cache_time',
+  'checkpoint.scanner.station',
+] as const;
+const ORGANIZER_SCANNER_PREFIX = 'checkpoint.organizer.scanner.station.';
 
 interface Session {
   user: AuthUser;
@@ -42,6 +51,7 @@ interface Session {
 export class AuthService {
   private readonly router = inject(Router);
   private readonly http = inject(HttpClient);
+  private readonly sessionReset = inject(SessionResetRegistry, { optional: true });
   private readonly api = environment.apiUrl;
   private readonly session = signal<Session | null>(this.restore());
 
@@ -104,6 +114,10 @@ export class AuthService {
 
   /** Call this after a successful login/register API response. */
   setSession(user: AuthUser, token: string): void {
+    const previousUserId = this.session()?.user.id;
+    if (previousUserId && previousUserId !== user.id) {
+      this.clearClientSessionState();
+    }
     const session = { user, token };
     this.session.set(session);
     try {
@@ -118,9 +132,32 @@ export class AuthService {
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch {}
+    this.clearClientSessionState();
     if (redirectTo) {
       this.router.navigateByUrl(redirectTo);
     }
+  }
+
+  private clearClientSessionState(): void {
+    try {
+      for (const key of CLIENT_STORAGE_KEYS) {
+        localStorage.removeItem(key);
+      }
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (key?.startsWith(ORGANIZER_SCANNER_PREFIX)) {
+          localStorage.removeItem(key);
+        }
+      }
+    } catch {
+      // Storage unavailable fallback
+    }
+    try {
+      sessionStorage.removeItem('checkpoint_face_id_dismissed');
+    } catch {
+      // Storage unavailable fallback
+    }
+    this.sessionReset?.resetAll();
   }
 
   hasRole(...roles: UserRole[]): boolean {

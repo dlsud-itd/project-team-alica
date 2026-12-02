@@ -7,6 +7,7 @@ import { RouterLink } from '@angular/router';
 import { OrganizerEventsService } from '../../../core/organizer/organizer-events.service';
 import { OrganizerEvent } from '../../../core/organizer/organizer.models';
 import { CategoryTagSelectorComponent } from '../../../shared/category-tag-selector/category-tag-selector.component';
+import { joinLocationAddress, splitLocationAddress } from '../../../shared/utils/location-address.util';
 import { EventWizardComponent } from '../event-wizard/event-wizard.component';
 
 export type EventFormatFilter = 'ALL' | 'CONFERENCE' | 'EXPO' | 'MEETUP' | 'HACKATHON' | 'WORKSHOP';
@@ -150,6 +151,7 @@ export class OrganizerDashboard {
     name: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     description: new FormControl('', { nonNullable: true }),
     venue: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    short_address: new FormControl('', { nonNullable: true }),
     starts_at: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     ends_at: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     capacity: new FormControl<number | null>(null, {
@@ -235,6 +237,7 @@ export class OrganizerDashboard {
       name: '',
       description: '',
       venue: '',
+      short_address: '',
       starts_at: '',
       ends_at: '',
       capacity: null,
@@ -279,10 +282,12 @@ export class OrganizerDashboard {
       ? event.organizers.filter((o) => !o.isPrimary).map((o) => o.email)
       : [];
     this.coOrganizerEmails.set(existingEmails);
+    const { primary: venue, shortAddress } = splitLocationAddress(event.venue);
     this.editForm.patchValue({
       name: event.name,
       description: event.description,
-      venue: event.venue,
+      venue,
+      short_address: shortAddress,
       starts_at: toDateTimeLocalInput(event.starts_at),
       ends_at: toDateTimeLocalInput(event.ends_at),
       capacity: event.capacity,
@@ -351,7 +356,7 @@ export class OrganizerDashboard {
     const payload = {
       name: raw.name.trim(),
       description: raw.description.trim(),
-      venue: raw.venue.trim(),
+      venue: joinLocationAddress(raw.venue, raw.short_address),
       starts_at: startDate.toISOString(),
       ends_at: endDate.toISOString(),
       capacity,

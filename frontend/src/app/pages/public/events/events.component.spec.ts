@@ -334,4 +334,18 @@ describe('Events Component', () => {
     component.resetFilters();
     expect(component.currentPage()).toBe(1);
   });
+
+  it('should reset MY_EVENTS category filter back to ALL on logout', () => {
+    authService.setSession(
+      { id: 'usr-1', email: 'u@example.com', fullName: 'User', role: 'USER' },
+      'tok',
+    );
+    component.setCategory('MY_EVENTS');
+    fixture.detectChanges();
+    expect(component.selectedCategory()).toBe('MY_EVENTS');
+
+    authService.logout(null);
+    fixture.detectChanges();
+    expect(component.selectedCategory()).toBe('ALL');
+  });
 });

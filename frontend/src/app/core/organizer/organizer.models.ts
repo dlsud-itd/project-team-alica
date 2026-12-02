@@ -11,6 +11,7 @@ export type ApprovalStatus = 'Pending' | 'Approved' | 'Rejected';
 
 export interface EventScheduleItem {
   id: string;
+  day?: number;
   time: string;
   title: string;
   description: string;

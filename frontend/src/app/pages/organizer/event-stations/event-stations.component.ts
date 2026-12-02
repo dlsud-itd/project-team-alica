@@ -6,6 +6,7 @@ import { OrganizerEventsService } from '../../../core/organizer/organizer-events
 import { EventStaff } from '../../../core/organizer/organizer.models';
 import { CheckpointType, StaffCheckpoint } from '../../../core/staff/scanner.models';
 import { SubBoothApi } from '../../../core/staff/sub-booth-api';
+import { joinLocationAddress, splitLocationAddress } from '../../../shared/utils/location-address.util';
 
 interface StationSection {
   type: CheckpointType;
@@ -79,6 +80,7 @@ export class EventStationsComponent implements OnInit {
   readonly form = signal<StationForm | null>(null);
   readonly formName = signal('');
   readonly formLocation = signal('');
+  readonly formShortAddress = signal('');
   readonly formType = signal<CheckpointType>('BOOTH');
   readonly formMultiScan = signal(false);
   readonly formRequireEntry = signal(false);
@@ -196,14 +198,16 @@ export class EventStationsComponent implements OnInit {
   }
 
   openCreate(type: CheckpointType): void {
-    this.resetForm({ mode: 'create', type }, '', '', type, type === 'BOOTH', false, false);
+    this.resetForm({ mode: 'create', type }, '', '', '', type, type === 'BOOTH', false, false);
   }
 
   openSub(parent: StaffCheckpoint): void {
+    const { shortAddress } = splitLocationAddress(parent.location);
     this.resetForm(
       { mode: 'sub', parent },
       '',
       '',
+      shortAddress,
       'BOOTH',
       parent.allowMultipleScans,
       parent.requireMainEntry,
@@ -212,10 +216,12 @@ export class EventStationsComponent implements OnInit {
   }
 
   openEdit(station: StaffCheckpoint): void {
+    const { primary: location, shortAddress } = splitLocationAddress(station.location);
     this.resetForm(
       { mode: 'edit', station },
       station.name,
-      station.location ?? '',
+      location,
+      shortAddress,
       station.type,
       station.allowMultipleScans,
       station.requireMainEntry,
@@ -232,6 +238,7 @@ export class EventStationsComponent implements OnInit {
     form: StationForm,
     name: string,
     location: string,
+    shortAddress: string,
     type: CheckpointType,
     multiScan: boolean,
     requireEntry: boolean,
@@ -241,6 +248,7 @@ export class EventStationsComponent implements OnInit {
     this.form.set(form);
     this.formName.set(name);
     this.formLocation.set(location);
+    this.formShortAddress.set(shortAddress);
     this.formType.set(type);
     this.formMultiScan.set(multiScan);
     this.formRequireEntry.set(requireEntry);
@@ -258,7 +266,7 @@ export class EventStationsComponent implements OnInit {
       this.formError.set('Please enter a name.');
       return;
     }
-    const location = this.formLocation().trim();
+    const location = joinLocationAddress(this.formLocation(), this.formShortAddress());
     const type = this.formType();
     const requireMainEntry = type === 'MAIN_ENTRY' ? false : this.formRequireEntry();
     const isStampStation = type === 'BOOTH' || type === 'SESSION';

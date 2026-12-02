@@ -263,4 +263,23 @@ describe('OrganizerEventsService', () => {
     expect(delReq.request.method).toBe('DELETE');
     delReq.flush({ success: true });
   });
+
+  it('should clear events, registrants, progress, and eventsLoaded on reset', () => {
+    service.loadEvents().subscribe();
+    httpMock.expectOne(`${API}/mine`).flush({ success: true, data: [EVENT] });
+    service.loadRegistrants('evt-1').subscribe();
+    httpMock.expectOne(`${API}/evt-1/registrants`).flush({ success: true, data: [REGISTRANT] });
+
+    expect(service.eventsLoaded()).toBe(true);
+    expect(service.events().length).toBe(1);
+    expect(service.registrants().length).toBe(1);
+
+    service.reset();
+
+    expect(service.eventsLoaded()).toBe(false);
+    expect(service.events()).toEqual([]);
+    expect(service.registrants()).toEqual([]);
+    expect(service.progressByTicket()).toEqual({});
+    expect(service.error()).toBe('');
+  });
 });

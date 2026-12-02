@@ -4,6 +4,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AttendeeEventsService } from '../../../../core/attendee/attendee-events.service';
 import { OrganizerEvent } from '../../../../core/organizer/organizer.models';
+import { joinLocationAddress } from '../../../../shared/utils/location-address.util';
 
 function toDateTimeLocalInput(date: Date): string {
   const pad = (n: number) => n.toString().padStart(2, '0');
@@ -32,6 +33,7 @@ export class SubmitEvent implements OnInit {
   readonly form = new FormGroup({
     name: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     venue: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    short_address: new FormControl('', { nonNullable: true }),
     starts_at: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     ends_at: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     capacity: new FormControl<number | null>(null, {
@@ -89,7 +91,7 @@ export class SubmitEvent implements OnInit {
       .submit({
         name: raw.name.trim(),
         description: raw.description.trim(),
-        venue: raw.venue.trim(),
+        venue: joinLocationAddress(raw.venue, raw.short_address),
         starts_at: startDate.toISOString(),
         ends_at: endDate.toISOString(),
         capacity: Number(raw.capacity),

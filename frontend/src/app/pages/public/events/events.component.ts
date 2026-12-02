@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -57,6 +57,15 @@ export class Events implements OnInit {
   readonly selectedCategory = signal<CategoryFilter>('ALL');
 
   readonly events = signal<EventCardData[]>([]);
+
+  constructor() {
+    effect(() => {
+      if (!this.auth.isAuthenticated() && this.selectedCategory() === 'MY_EVENTS') {
+        this.selectedCategory.set('ALL');
+        this.currentPage.set(1);
+      }
+    });
+  }
 
   ngOnInit(): void {
     this.loadEventsWithCache();

@@ -163,6 +163,16 @@
             />
           </div>
 
+          <div class="form-group">
+            <label for="wizard-event-short-address">Short Address</label>
+            <input
+              id="wizard-event-short-address"
+              type="text"
+              formControlName="short_address"
+              placeholder="e.g. DLSU-D Campus, Dasmariñas, Cavite"
+            />
+          </div>
+
           <div class="form-group span-full">
             <app-category-tag-selector
               [category]="detailsForm.controls.category.value"
@@ -517,6 +527,130 @@
               </div>
             }
           </div>
+
+          <!-- Program Schedule (Per Day) -->
+          <div class="form-group schedule-builder-section">
+            <div class="schedule-section-head">
+              <div>
+                <label>Program Schedule (Optional)</label>
+                <p class="field-hint">Organize sessions, keynotes, and breaks for each day of your event.</p>
+              </div>
+            </div>
+
+            <div class="day-tabs-bar" role="tablist" aria-label="Event schedule days">
+              @for (d of eventDays(); track d.day) {
+                <button
+                  type="button"
+                  role="tab"
+                  class="day-tab-btn"
+                  [class.active]="activeScheduleDay() === d.day"
+                  [attr.aria-selected]="activeScheduleDay() === d.day"
+                  (click)="selectScheduleDay(d.day)"
+                >
+                  {{ d.label }}
+                </button>
+              }
+            </div>
+
+            <div class="speaker-builder-card">
+              @if (scheduleError()) {
+                <div class="builder-error">{{ scheduleError() }}</div>
+              }
+              <div class="speaker-builder-grid">
+                <div class="form-group">
+                  <label for="wizard-sched-time">Time *</label>
+                  <input
+                    id="wizard-sched-time"
+                    type="text"
+                    [value]="scheduleTime()"
+                    (input)="scheduleTime.set($any($event.target).value)"
+                    placeholder="e.g. 09:00 AM"
+                  />
+                </div>
+                <div class="form-group">
+                  <label for="wizard-sched-type">Type</label>
+                  <select
+                    id="wizard-sched-type"
+                    [value]="scheduleType()"
+                    (change)="scheduleType.set($any($event.target).value)"
+                  >
+                    @for (t of scheduleTypeOptions; track t.value) {
+                      <option [value]="t.value">{{ t.label }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="wizard-sched-title">Title *</label>
+                  <input
+                    id="wizard-sched-title"
+                    type="text"
+                    [value]="scheduleTitle()"
+                    (input)="scheduleTitle.set($any($event.target).value)"
+                    placeholder="e.g. Opening Plenary"
+                  />
+                </div>
+                <div class="form-group">
+                  <label for="wizard-sched-loc">Room / Location</label>
+                  <input
+                    id="wizard-sched-loc"
+                    type="text"
+                    [value]="scheduleLocation()"
+                    (input)="scheduleLocation.set($any($event.target).value)"
+                    placeholder="e.g. Function Room 1-3"
+                  />
+                </div>
+                <div class="form-group span-full">
+                  <label for="wizard-sched-desc">Description</label>
+                  <input
+                    id="wizard-sched-desc"
+                    type="text"
+                    [value]="scheduleDescription()"
+                    (input)="scheduleDescription.set($any($event.target).value)"
+                    placeholder="e.g. Keynote on tech communities"
+                  />
+                </div>
+              </div>
+              <div class="builder-action-row">
+                <button type="button" class="btn-builder-add" (click)="addScheduleItem()">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" aria-hidden="true">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                  </svg>
+                  <span>Add to Day {{ activeScheduleDay() }}</span>
+                </button>
+              </div>
+            </div>
+
+            @if (visibleScheduleItems().length > 0) {
+              <div class="wizard-schedule-list">
+                @for (item of visibleScheduleItems(); track item.id) {
+                  <div class="wizard-schedule-row">
+                    <span class="wizard-schedule-time">{{ item.time }}</span>
+                    <div class="wizard-schedule-info">
+                      <strong>{{ item.title }}</strong>
+                      <span class="wizard-schedule-meta">
+                        {{ item.type }}@if (item.location) { · {{ item.location }}}
+                      </span>
+                      @if (item.description) {
+                        <p class="wizard-schedule-desc">{{ item.description }}</p>
+                      }
+                    </div>
+                    <button
+                      type="button"
+                      class="btn-speaker-remove"
+                      (click)="removeScheduleItem(item.id)"
+                      [attr.aria-label]="'Remove ' + item.title"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                      </svg>
+                    </button>
+                  </div>
+                }
+              </div>
+            }
+          </div>
         </form>
       }
 
@@ -667,6 +801,16 @@
                   [value]="boothLocation()"
                   (input)="boothLocation.set($any($event.target).value)"
                   placeholder="e.g. Hall B, Table #14"
+                />
+              </div>
+              <div class="form-group">
+                <label for="booth-short-address-input">Short Address</label>
+                <input
+                  id="booth-short-address-input"
+                  type="text"
+                  [value]="boothShortAddress()"
+                  (input)="boothShortAddress.set($any($event.target).value)"
+                  placeholder="e.g. East Wing, 2nd Floor"
                 />
               </div>
             </div>
@@ -1096,6 +1240,19 @@
                   <dt>Student ID</dt>
                   <dd>{{ detailsForm.controls.require_student_id.value ? 'Required' : 'Not required' }}</dd>
                 </div>
+                @if (scheduleItems().length > 0) {
+                  <div class="review-row">
+                    <dt>Program</dt>
+                    <dd class="review-co-orgs-list">
+                      @for (item of scheduleItems(); track item.id) {
+                        <div class="review-co-org-badge">
+                          <span>{{ scheduleDayLabel(item.day) }} · {{ item.time }}</span>
+                          <span class="review-sub-badge">{{ item.title }}</span>
+                        </div>
+                      }
+                    </dd>
+                  </div>
+                }
                 @if (coOrganizerEmails().length > 0) {
                   <div class="review-row">
                     <dt>Co-Organizers</dt>

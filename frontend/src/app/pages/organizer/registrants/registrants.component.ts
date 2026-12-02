@@ -22,6 +22,16 @@ import { TicketQrService } from '../../../core/tickets/ticket-qr.service';
 
 export type RegistrantFilter = 'ALL' | 'Registered' | 'Checked In' | 'Cancelled';
 
+export type ColumnTargetRole =
+  | 'skip'
+  | 'firstName'
+  | 'lastName'
+  | 'fullName'
+  | 'email'
+  | 'studentId'
+  | 'contactNumber'
+  | 'affiliation';
+
 @Component({
   imports: [DatePipe, FormsModule, ReactiveFormsModule, StampCardComponent],
   selector: 'app-organizer-registrants',
@@ -79,6 +89,9 @@ export class OrganizerRegistrants {
   // Column Mapping Modal States
   readonly mappingModalOpen = signal(false);
   readonly summaryModalOpen = signal(false);
+  readonly importStep = signal<1 | 2 | 3 | 4>(2);
+  readonly isDraggingFile = signal(false);
+  readonly columnRoles = signal<Record<string, ColumnTargetRole>>({});
   readonly pendingFile = signal<File | null>(null);
   readonly detectedHeaders = signal<string[]>([]);
   readonly sampleRows = signal<string[][]>([]);
@@ -184,6 +197,30 @@ export class OrganizerRegistrants {
     return !!this.selectedFirstNameCol() && !!this.selectedLastNameCol();
   });
 
+  readonly mappedCount = computed(() => {
+    return Object.values(this.columnRoles()).filter((r) => r !== 'skip').length;
+  });
+
+  readonly skippedCount = computed(() => {
+    return Object.values(this.columnRoles()).filter((r) => r === 'skip').length;
+  });
+
+  readonly nameMappingSummary = computed(() => {
+    if (this.nameMode() === 'single') {
+      return this.selectedFullNameCol() || null;
+    }
+    if (this.selectedFirstNameCol() && this.selectedLastNameCol()) {
+      return `${this.selectedFirstNameCol()} + ${this.selectedLastNameCol()}`;
+    }
+    if (this.selectedFirstNameCol()) {
+      return `${this.selectedFirstNameCol()} (missing last name)`;
+    }
+    if (this.selectedLastNameCol()) {
+      return `${this.selectedLastNameCol()} (missing first name)`;
+    }
+    return null;
+  });
+
   readonly previewRows = computed(() => {
     const raw = this.sampleRows();
     const headers = this.detectedHeaders();
@@ -198,7 +235,7 @@ export class OrganizerRegistrants {
     const contactIdx = getIdx(this.selectedContactCol());
     const affIdx = getIdx(this.selectedAffiliationCol());
 
-    return raw.slice(0, 3).map((row) => {
+    return raw.slice(0, 5).map((row) => {
       let name = '';
       if (this.nameMode() === 'single') {
         name = fullIdx >= 0 ? row[fullIdx] ?? '' : '';
@@ -207,12 +244,22 @@ export class OrganizerRegistrants {
         const l = lastIdx >= 0 ? row[lastIdx] ?? '' : '';
         name = `${f} ${l}`.trim();
       }
+
+      const email = emailIdx >= 0 ? (row[emailIdx] ?? '').trim() : '';
+      const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+      const issues: string[] = [];
+      if (!name) issues.push('Name missing');
+      if (!email) issues.push('Email missing');
+      else if (!isValidEmail) issues.push('Invalid email format');
+
       return {
         name: name || '—',
-        email: emailIdx >= 0 ? row[emailIdx] ?? '—' : '—',
+        email: email || '—',
         studentId: studentIdx >= 0 ? row[studentIdx] ?? '—' : '—',
         contact: contactIdx >= 0 ? row[contactIdx] ?? '—' : '—',
         affiliation: affIdx >= 0 && row[affIdx] ? row[affIdx] : 'Guest / Imported Attendee',
+        isValid: issues.length === 0,
+        issues,
       };
     });
   });
@@ -359,12 +406,20 @@ export class OrganizerRegistrants {
     URL.revokeObjectURL(url);
   }
 
+  openImportModal(): void {
+    this.importStep.set(this.pendingFile() ? 2 : 1);
+    this.mappingModalOpen.set(true);
+  }
+
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
+    this.handleFileSelected(file);
+  }
 
+  handleFileSelected(file: File): void {
     this.errorMessage.set('');
     this.successMessage.set('');
 
@@ -393,6 +448,7 @@ export class OrganizerRegistrants {
         this.sampleRows.set(preview.sampleRows);
         this.totalFileRows.set(preview.totalRows);
         this.autoDetectColumns(preview.detectedHeaders);
+        this.importStep.set(2);
         this.mappingModalOpen.set(true);
       },
       error: () => {
@@ -405,6 +461,28 @@ export class OrganizerRegistrants {
         }
       },
     });
+  }
+
+  onDragOver(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isDraggingFile.set(true);
+  }
+
+  onDragLeave(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isDraggingFile.set(false);
+  }
+
+  onFileDrop(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isDraggingFile.set(false);
+    const files = event.dataTransfer?.files;
+    if (files && files.length > 0) {
+      this.handleFileSelected(files[0]);
+    }
   }
 
   private parseCsvFallback(file: File): void {
@@ -424,13 +502,87 @@ export class OrganizerRegistrants {
       this.sampleRows.set(sample);
       this.totalFileRows.set(Math.max(0, lines.length - 1));
       this.autoDetectColumns(headers);
+      this.importStep.set(2);
       this.mappingModalOpen.set(true);
     };
     reader.readAsText(file);
   }
 
+  getColumnRole(header: string): ColumnTargetRole {
+    return this.columnRoles()[header] ?? 'skip';
+  }
+
+  getColIndex(header: string): number {
+    return this.detectedHeaders().indexOf(header);
+  }
+
+  onColumnRoleChange(header: string, event: Event): void {
+    const select = event.target as HTMLSelectElement | null;
+    if (!select) return;
+    this.setColumnRole(header, select.value as ColumnTargetRole);
+  }
+
+  setColumnRole(header: string, role: ColumnTargetRole): void {
+    const current = { ...this.columnRoles() };
+
+    // If mapping to a single-use target, unmap any other column that previously held it
+    if (role !== 'skip') {
+      for (const [col, r] of Object.entries(current)) {
+        if (col !== header && r === role) {
+          current[col] = 'skip';
+        }
+      }
+    }
+
+    current[header] = role;
+    this.columnRoles.set(current);
+    this.syncLegacySignalsFromRoles(current);
+  }
+
+  private syncLegacySignalsFromRoles(roles: Record<string, ColumnTargetRole>): void {
+    let full = '';
+    let first = '';
+    let last = '';
+    let email = '';
+    let studentId = '';
+    let contact = '';
+    let affiliation = '';
+
+    for (const [col, role] of Object.entries(roles)) {
+      if (role === 'fullName') full = col;
+      else if (role === 'firstName') first = col;
+      else if (role === 'lastName') last = col;
+      else if (role === 'email') email = col;
+      else if (role === 'studentId') studentId = col;
+      else if (role === 'contactNumber') contact = col;
+      else if (role === 'affiliation') affiliation = col;
+    }
+
+    if (full) {
+      this.nameMode.set('single');
+      this.selectedFullNameCol.set(full);
+      this.selectedFirstNameCol.set('');
+      this.selectedLastNameCol.set('');
+    } else {
+      this.nameMode.set('split');
+      this.selectedFullNameCol.set('');
+      this.selectedFirstNameCol.set(first);
+      this.selectedLastNameCol.set(last);
+    }
+
+    this.selectedEmailCol.set(email);
+    this.selectedStudentIdCol.set(studentId);
+    this.selectedContactCol.set(contact);
+    this.selectedAffiliationCol.set(affiliation);
+  }
+
   private autoDetectColumns(headers: string[]): void {
     const normalize = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+    const roles: Record<string, ColumnTargetRole> = {};
+    for (const h of headers) {
+      roles[h] = 'skip';
+    }
 
     let full = '';
     let first = '';
@@ -459,24 +611,70 @@ export class OrganizerRegistrants {
       }
     }
 
-    if (full || (!first && !last)) {
-      this.nameMode.set('single');
-      this.selectedFullNameCol.set(full || headers[0] || '');
-    } else {
-      this.nameMode.set('split');
-      this.selectedFirstNameCol.set(first);
-      this.selectedLastNameCol.set(last);
+    if (email) roles[email] = 'email';
+    if (first && last) {
+      roles[first] = 'firstName';
+      roles[last] = 'lastName';
+    } else if (full) {
+      roles[full] = 'fullName';
+    } else if (first) {
+      roles[first] = 'firstName';
     }
 
-    this.selectedEmailCol.set(email || headers.find((h) => normalize(h).includes('mail')) || headers[1] || '');
-    this.selectedStudentIdCol.set(studentId);
-    this.selectedContactCol.set(contact);
-    this.selectedAffiliationCol.set(affiliation);
+    if (studentId) roles[studentId] = 'studentId';
+    if (contact) roles[contact] = 'contactNumber';
+    if (affiliation) roles[affiliation] = 'affiliation';
+
+    this.columnRoles.set(roles);
+    this.syncLegacySignalsFromRoles(roles);
+  }
+
+  canGoToStep(step: number): boolean {
+    if (step === 1) return true;
+    if (step === 2) return !!this.pendingFile();
+    if (step === 3) return !!this.pendingFile() && this.isMappingValid();
+    if (step === 4) return !!this.importResult();
+    return false;
+  }
+
+  goToStep(step: 1 | 2 | 3 | 4): void {
+    if (this.canGoToStep(step)) {
+      this.importStep.set(step);
+    }
+  }
+
+  nextToReview(): void {
+    if (this.isMappingValid()) {
+      this.importStep.set(3);
+    }
+  }
+
+  backToMapping(): void {
+    this.importStep.set(2);
   }
 
   cancelMapping(): void {
     this.mappingModalOpen.set(false);
     this.pendingFile.set(null);
+    this.importStep.set(2);
+  }
+
+  closeImportModal(): void {
+    this.mappingModalOpen.set(false);
+    this.summaryModalOpen.set(false);
+    this.pendingFile.set(null);
+    this.importStep.set(2);
+  }
+
+  downloadSampleTemplate(): void {
+    const csv = 'First Name,Last Name,Email,Affiliation,Student ID,Contact Number\nMaria,Santos,uac0255@dlsud.edu.ph,DLSUD,202300255,09171234567\n';
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'attendees_import_template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   executeImport(): void {
@@ -505,9 +703,8 @@ export class OrganizerRegistrants {
       .subscribe({
         next: (result) => {
           this.importLoading.set(false);
-          this.mappingModalOpen.set(false);
-          this.pendingFile.set(null);
           this.importResult.set(result);
+          this.importStep.set(4);
           this.summaryModalOpen.set(true);
           this.successMessage.set(
             `Imported ${result.summary.created} attendee(s); skipped ${result.summary.skipped} row(s).`,

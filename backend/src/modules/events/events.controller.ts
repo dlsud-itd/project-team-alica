@@ -239,6 +239,23 @@ export class EventsController {
     };
   }
 
+  @Post(':eventId/guests/preview-file')
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    }),
+  )
+  @Header('Cache-Control', 'no-store')
+  async previewGuestFile(
+    @CurrentUser() user: UserSummaryDto,
+    @Param('eventId') eventId: string,
+    @UploadedFile() file: GuestImportFile | undefined,
+  ): Promise<{ success: boolean; data: GuestFilePreviewDto }> {
+    const data = await this.eventsService.previewGuestFile(user, eventId, file);
+    return { success: true, data };
+  }
+
   @Post(':eventId/guests/import-users')
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(

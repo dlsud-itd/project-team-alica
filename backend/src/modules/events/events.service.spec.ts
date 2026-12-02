@@ -963,6 +963,16 @@ describe('EventsService', () => {
             type: 'BOOTH',
             allowMultipleScans: true,
             requireMainEntry: false,
+            parentId: null,
+          },
+          {
+            id: 'chk-sub-1',
+            name: 'AWS Demo Pod',
+            location: 'Booth A-1',
+            type: 'BOOTH',
+            allowMultipleScans: true,
+            requireMainEntry: false,
+            parentId: 'chk-booth-1',
           },
         ],
       });
@@ -972,6 +982,8 @@ describe('EventsService', () => {
       expect(res.durationLabel).toBe('3 Days');
       expect(res.checkpointMode).toBe('Multi-stop Checks');
       expect(res.spotsTotal).toBe(500);
+      expect(res.checkpoints[1].parentId).toBeNull();
+      expect(res.checkpoints[2].parentId).toBe('chk-booth-1');
       expect(res.schedule).toHaveLength(4);
       expect(res.schedule[0].title).toBe('Opening Plenary');
       expect(res.speakers).toHaveLength(3);

@@ -125,6 +125,28 @@ describe('EventOverviewComponent', () => {
                   eventName: 'Campus Tech Summit',
                   parentId: null,
                 },
+                {
+                  id: 'chk-booth-1',
+                  name: 'Robotics Booth',
+                  location: 'Atrium B',
+                  type: 'BOOTH',
+                  allowMultipleScans: true,
+                  requireMainEntry: true,
+                  eventId: 'evt-1',
+                  eventName: 'Campus Tech Summit',
+                  parentId: null,
+                },
+                {
+                  id: 'chk-sub-1',
+                  name: 'Drone Arena',
+                  location: 'Table 3',
+                  type: 'BOOTH',
+                  allowMultipleScans: true,
+                  requireMainEntry: true,
+                  eventId: 'evt-1',
+                  eventName: 'Campus Tech Summit',
+                  parentId: 'chk-booth-1',
+                },
               ]),
           },
         },
@@ -147,6 +169,10 @@ describe('EventOverviewComponent', () => {
     expect(el.textContent).toContain('Scanned at: Main Gate');
     expect(el.textContent).toContain('Dr. Maria Santos');
     expect(el.textContent).toContain('Student ID required');
+    expect(el.textContent).toContain('Robotics Booth');
+    expect(el.textContent).toContain('Drone Arena');
+    expect(el.textContent).toContain('Requires gate entry');
+    expect(el.textContent).toContain('Manage in Stations');
   });
 
   it('toggles into attendee preview and shows read-only preview for non-organizer staff', () => {

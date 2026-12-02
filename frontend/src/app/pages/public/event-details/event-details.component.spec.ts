@@ -505,6 +505,26 @@ describe('EventDetailsComponent', () => {
         data: {
           ...mockEvent,
           speakers: [{ id: 'spk-solo', name: 'Solo Speaker', role: 'Organizer', company: '' }],
+          checkpoints: [
+            {
+              id: 'chk-b1',
+              name: 'Cloud Expo Booth',
+              location: 'Hall A',
+              type: 'BOOTH',
+              allowMultipleScans: true,
+              requireMainEntry: true,
+              parentId: null,
+            },
+            {
+              id: 'chk-b2',
+              name: 'Demo Pod',
+              location: 'Pod 1',
+              type: 'BOOTH',
+              allowMultipleScans: true,
+              requireMainEntry: true,
+              parentId: 'chk-b1',
+            },
+          ],
         },
       });
     fixture.detectChanges();
@@ -513,5 +533,8 @@ describe('EventDetailsComponent', () => {
     const tags = Array.from(el.querySelectorAll('.detail-tag-chip')).map((t) => t.textContent?.trim());
     expect(tags).toEqual(['#Keynote', '#Cloud']);
     expect(el.querySelector('.speaker-role')?.textContent?.trim()).toBe('Organizer');
+    expect(el.textContent).toContain('Cloud Expo Booth');
+    expect(el.textContent).toContain('Demo Pod');
+    expect(el.textContent).toContain('Requires gate entry');
   });
 });

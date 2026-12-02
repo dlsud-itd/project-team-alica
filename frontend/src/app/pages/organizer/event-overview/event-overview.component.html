@@ -461,6 +461,13 @@
           }
         </section>
 
+        <!-- Booths Section (read-only showcase linking to Stations) -->
+        <app-event-booths-section
+          [checkpoints]="stations()"
+          [showEmpty]="true"
+          manageLink="../stations"
+        />
+
         <!-- Featured Speakers Section -->
         <section class="details-section speakers-section" aria-labelledby="speakers-heading">
           <div class="section-header-row">

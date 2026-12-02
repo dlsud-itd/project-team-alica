@@ -169,7 +169,7 @@ export class RegistrationsService {
     const avatarUrl = account?.avatarUrl ?? undefined;
 
     if (ticket) {
-      return this.toTicketProfile(ticket);
+      return this.toTicketProfile(ticket, avatarUrl);
     }
 
     const nameParts = user.fullName.split(' ');

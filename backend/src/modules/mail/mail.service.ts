@@ -7,6 +7,7 @@ import type {
   TicketConfirmationDetails,
 } from './mail.interfaces.js';
 import {
+  getPasswordResetEmailTemplate,
   getWelcomeEmailTemplate,
   getTicketConfirmationEmailTemplate,
   getTestEmailTemplate,
@@ -52,6 +53,23 @@ export class MailService {
     return this.sendMail({
       to,
       subject: `Registration Confirmed: ${details.eventTitle}`,
+      html,
+      text,
+    });
+  }
+
+  /**
+   * Sends a password reset verification code email.
+   */
+  async sendPasswordResetCode(
+    to: string,
+    fullName: string,
+    code: string,
+  ): Promise<SendMailResult> {
+    const { html, text } = getPasswordResetEmailTemplate(fullName, code);
+    return this.sendMail({
+      to,
+      subject: 'Your Checkpoint Password Reset Code',
       html,
       text,
     });

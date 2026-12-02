@@ -3,16 +3,19 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   BadRequestException,
   ConflictException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import { AuthService } from './auth.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { MailService } from '../mail/mail.service.js';
 import { UserRole } from '@prisma/client';
 
 describe('AuthService', () => {
   let service: AuthService;
   let prisma: PrismaService;
+  let mailService: { sendPasswordResetCode: ReturnType<typeof vi.fn> };
 
   const mockUser = {
     id: 'usr-attendee-alen',
@@ -36,12 +39,20 @@ describe('AuthService', () => {
       },
     };
 
+    mailService = {
+      sendPasswordResetCode: vi.fn().mockResolvedValue({ success: true }),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
         {
           provide: PrismaService,
           useValue: mockPrisma,
+        },
+        {
+          provide: MailService,
+          useValue: mailService,
         },
       ],
     }).compile();
@@ -172,6 +183,131 @@ describe('AuthService', () => {
       expect(res.user.email).toBe('newuser@example.com');
       expect(res.user.fullName).toBe('New User');
       expect(res.token).toBeDefined();
+    });
+  });
+
+  describe('forgotPassword', () => {
+    it('throws BadRequestException when email is blank', async () => {
+      await expect(service.forgotPassword({ email: '   ' })).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('sends a 6-digit reset code for an active user', async () => {
+      vi.spyOn(prisma.user, 'findUnique').mockResolvedValue(mockUser as any);
+
+      const res = await service.forgotPassword({
+        email: '  AMC.UMANDAL@GMAIL.COM  ',
+      });
+
+      expect(res.sent).toBe(true);
+      expect(res.expiresInMinutes).toBe(15);
+      expect(typeof res.resetToken).toBe('string');
+      expect(mailService.sendPasswordResetCode).toHaveBeenCalledTimes(1);
+      const [to, fullName, code] =
+        mailService.sendPasswordResetCode.mock.calls[0];
+      expect(to).toBe(mockUser.email);
+      expect(fullName).toBe(mockUser.fullName);
+      expect(code).toMatch(/^\d{6}$/);
+    });
+
+    it('returns sent=true without mailing when email does not exist', async () => {
+      vi.spyOn(prisma.user, 'findUnique').mockResolvedValue(null);
+
+      const res = await service.forgotPassword({
+        email: 'missing@example.com',
+      });
+
+      expect(res.sent).toBe(true);
+      expect(typeof res.resetToken).toBe('string');
+      expect(mailService.sendPasswordResetCode).not.toHaveBeenCalled();
+    });
+
+    it('throws ServiceUnavailableException when mail delivery fails', async () => {
+      vi.spyOn(prisma.user, 'findUnique').mockResolvedValue(mockUser as any);
+      mailService.sendPasswordResetCode.mockResolvedValue({
+        success: false,
+        error: 'SMTP unreachable',
+      });
+
+      await expect(
+        service.forgotPassword({ email: mockUser.email }),
+      ).rejects.toThrow(ServiceUnavailableException);
+    });
+  });
+
+  describe('resetPassword', () => {
+    it('resets the password with a valid code and blocks token reuse', async () => {
+      vi.spyOn(prisma.user, 'findUnique').mockResolvedValue(mockUser as any);
+      vi.spyOn(prisma.user, 'update').mockResolvedValue({} as any);
+      vi.spyOn(bcrypt, 'compare').mockResolvedValue(false as never);
+      vi.spyOn(bcrypt, 'hash').mockResolvedValue('updated-hash-123456' as never);
+
+      const forgotRes = await service.forgotPassword({ email: mockUser.email });
+      const code = mailService.sendPasswordResetCode.mock.calls[0][2];
+
+      await service.resetPassword({
+        email: mockUser.email,
+        code,
+        resetToken: forgotRes.resetToken,
+        newPassword: 'BrandNewPassword123!',
+      });
+
+      expect((prisma.user.update as any).mock.calls[0][0]).toEqual({
+        where: { id: mockUser.id },
+        data: {
+          passwordHash: 'updated-hash-123456',
+          mustChangePassword: false,
+        },
+      });
+
+      vi.spyOn(prisma.user, 'findUnique').mockResolvedValue({
+        ...mockUser,
+        passwordHash: 'updated-hash-123456',
+      } as any);
+
+      await expect(
+        service.resetPassword({
+          email: mockUser.email,
+          code,
+          resetToken: forgotRes.resetToken,
+          newPassword: 'AnotherPassword123!',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects an invalid verification code', async () => {
+      vi.spyOn(prisma.user, 'findUnique').mockResolvedValue(mockUser as any);
+
+      const forgotRes = await service.forgotPassword({ email: mockUser.email });
+      const sentCode = mailService.sendPasswordResetCode.mock.calls[0][2];
+      const wrongCode = sentCode === '000000' ? '999999' : '000000';
+
+      await expect(
+        service.resetPassword({
+          email: mockUser.email,
+          code: wrongCode,
+          resetToken: forgotRes.resetToken,
+          newPassword: 'BrandNewPassword123!',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects reusing the same current password', async () => {
+      vi.spyOn(prisma.user, 'findUnique').mockResolvedValue(mockUser as any);
+      vi.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
+
+      const forgotRes = await service.forgotPassword({ email: mockUser.email });
+      const code = mailService.sendPasswordResetCode.mock.calls[0][2];
+
+      await expect(
+        service.resetPassword({
+          email: mockUser.email,
+          code,
+          resetToken: forgotRes.resetToken,
+          newPassword: 'SamePassword123!',
+        }),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

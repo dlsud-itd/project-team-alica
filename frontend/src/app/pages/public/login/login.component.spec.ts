@@ -160,4 +160,99 @@ describe('Login', () => {
 
     expect(router.navigate).toHaveBeenCalledWith(['/change-password']);
   });
+
+  it('should prefill forgot password email and move to code entry step after requesting reset', () => {
+    const forgotSpy = vi.spyOn(authService, 'forgotPassword').mockReturnValue(
+      of({
+        sent: true,
+        resetToken: 'reset-jwt-token',
+        expiresInMinutes: 15,
+      }),
+    );
+
+    component.loginForm.patchValue({ email: '  Alex@Example.com ' });
+    component.openForgotPasswordModal();
+
+    expect(component.showForgotModal).toBe(true);
+    expect(component.forgotStep).toBe('request');
+    expect(component.forgotRequestForm.controls.email.value).toBe('Alex@Example.com');
+
+    component.submitForgotPasswordRequest();
+
+    expect(forgotSpy).toHaveBeenCalledWith('alex@example.com');
+    expect(component.forgotStep).toBe('reset');
+    expect(component.forgotResetToken).toBe('reset-jwt-token');
+    expect(component.forgotInfo).toContain('alex@example.com');
+  });
+
+  it('should reject mismatched confirmation password before calling resetPassword', () => {
+    const resetSpy = vi.spyOn(authService, 'resetPassword');
+    component.openForgotPasswordModal();
+    component.forgotRequestForm.patchValue({ email: 'alex@example.com' });
+    component.forgotStep = 'reset';
+    component.forgotResetToken = 'reset-jwt-token';
+    component.forgotResetForm.patchValue({
+      code: '123456',
+      newPassword: 'NewPassword123!',
+      confirmPassword: 'DifferentPassword123!',
+    });
+
+    component.submitResetPassword();
+
+    expect(resetSpy).not.toHaveBeenCalled();
+    expect(component.forgotError).toBe(
+      'New password and confirmation do not match.',
+    );
+  });
+
+  it('should reset password with valid verification code and close modal', () => {
+    const resetSpy = vi
+      .spyOn(authService, 'resetPassword')
+      .mockReturnValue(of('Password reset successfully.'));
+
+    component.openForgotPasswordModal();
+    component.forgotRequestForm.patchValue({ email: 'alex@example.com' });
+    component.forgotStep = 'reset';
+    component.forgotResetToken = 'reset-jwt-token';
+    component.forgotResetForm.patchValue({
+      code: '123456',
+      newPassword: 'NewPassword123!',
+      confirmPassword: 'NewPassword123!',
+    });
+
+    component.submitResetPassword();
+
+    expect(resetSpy).toHaveBeenCalledWith({
+      email: 'alex@example.com',
+      code: '123456',
+      resetToken: 'reset-jwt-token',
+      newPassword: 'NewPassword123!',
+    });
+    expect(component.showForgotModal).toBe(false);
+    expect(component.successMessage).toContain('Password reset successfully');
+    expect(component.loginForm.controls.email.value).toBe('alex@example.com');
+  });
+
+  it('should display backend error when reset code fails', () => {
+    vi.spyOn(authService, 'resetPassword').mockReturnValue(
+      throwError(() => ({
+        error: { message: 'Invalid or expired reset code' },
+      })),
+    );
+
+    component.openForgotPasswordModal();
+    component.forgotRequestForm.patchValue({ email: 'alex@example.com' });
+    component.forgotStep = 'reset';
+    component.forgotResetToken = 'reset-jwt-token';
+    component.forgotResetForm.patchValue({
+      code: '654321',
+      newPassword: 'NewPassword123!',
+      confirmPassword: 'NewPassword123!',
+    });
+
+    component.submitResetPassword();
+
+    expect(component.showForgotModal).toBe(true);
+    expect(component.forgotError).toBe('Invalid or expired reset code');
+  });
 });

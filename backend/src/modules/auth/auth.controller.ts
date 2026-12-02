@@ -15,6 +15,9 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import {
   AuthService,
   ChangePasswordDto,
+  ForgotPasswordDto,
+  ForgotPasswordResponseDto,
+  ResetPasswordDto,
   LoginDto,
   RegisterDto,
   AuthResponseDto,
@@ -58,6 +61,25 @@ export class AuthController {
   ): Promise<{ success: boolean; data: UserSummaryDto }> {
     const data = await this.authService.changePassword(user, dto);
     return { success: true, data };
+  }
+
+  @Post('forgot-password')
+  async forgotPassword(
+    @Body() dto: ForgotPasswordDto,
+  ): Promise<{ success: boolean; data: ForgotPasswordResponseDto }> {
+    const data = await this.authService.forgotPassword(dto);
+    return { success: true, data };
+  }
+
+  @Post('reset-password')
+  async resetPassword(
+    @Body() dto: ResetPasswordDto,
+  ): Promise<{ success: boolean; data: { message: string } }> {
+    await this.authService.resetPassword(dto);
+    return {
+      success: true,
+      data: { message: 'Password reset successfully.' },
+    };
   }
 
   @Get('me')

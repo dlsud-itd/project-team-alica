@@ -401,6 +401,15 @@
                     <span>View Ticket Pass</span>
                   </a>
                 }
+                @if (activeTicketCode()) {
+                  <button
+                    type="button"
+                    class="btn-cancel-rsvp-link"
+                    (click)="openCancelRsvp()"
+                  >
+                    Cancel RSVP
+                  </button>
+                }
               } @else {
                 <button
                   type="button"
@@ -700,5 +709,58 @@
       [eventName]="ev.title"
       (dismissed)="celebration.set(false)"
     />
+  }
+
+  <!-- CANCEL RSVP CONFIRMATION DIALOG -->
+  @if (isCancelRsvpOpen() && event(); as ev) {
+    <div class="modal-backdrop" (click)="closeCancelRsvp()">
+      <div
+        class="modal-card modal-confirm-danger"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cancel-rsvp-detail-title"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="modal-header">
+          <h2 id="cancel-rsvp-detail-title" class="danger-heading">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20" aria-hidden="true">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+              <line x1="12" y1="9" x2="12" y2="13"></line>
+              <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+            <span>Cancel RSVP</span>
+          </h2>
+          <button type="button" class="btn-close-modal" (click)="closeCancelRsvp()" aria-label="Close">×</button>
+        </div>
+
+        <div class="modal-body">
+          <p class="danger-copy">
+            Cancelling your RSVP for <strong>{{ ev.title }}</strong> will release your spot and invalidate ticket <code>{{ activeTicketCode() }}</code>. This cannot be undone.
+          </p>
+          @if (cancelRsvpError()) {
+            <div class="rsvp-error-alert" role="alert">{{ cancelRsvpError() }}</div>
+          }
+        </div>
+
+        <div class="modal-footer-split">
+          <button
+            type="button"
+            class="btn-danger-confirm"
+            [disabled]="isCancellingRsvp()"
+            (click)="confirmCancelRsvp()"
+          >
+            {{ isCancellingRsvp() ? 'Cancelling…' : 'Cancel RSVP' }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary"
+            [disabled]="isCancellingRsvp()"
+            (click)="closeCancelRsvp()"
+          >
+            Keep RSVP
+          </button>
+        </div>
+      </div>
+    </div>
   }
 </div>

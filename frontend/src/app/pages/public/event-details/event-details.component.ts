@@ -6,6 +6,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SavedProfile } from '../../../core/auth/auth.models';
 import { AttendeeProgressService } from '../../../core/attendee/attendee-progress.service';
+import { AttendeeRsvpService } from '../../../core/attendee/attendee-rsvp.service';
 import {
   ProgressSummary,
   StampCheckpointType,
@@ -128,9 +129,9 @@ export class EventDetailsComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   readonly auth = inject(AuthService);
   private readonly progressService = inject(AttendeeProgressService);
+  private readonly rsvpService = inject(AttendeeRsvpService);
   private readonly certificateService = inject(CertificateService);
   private readonly destroyRef = inject(DestroyRef);
-  
 
   /**
    * Preview mode (organizer Overview tab): render the page for this event id
@@ -286,6 +287,58 @@ export class EventDetailsComponent implements OnInit {
       default:
         return type ? type.charAt(0).toUpperCase() + type.slice(1).toLowerCase() : '';
     }
+  }
+
+  readonly activeTicketCode = computed(
+    () => this.userProgress()?.ticketCode || this.rsvpSuccess()?.ticketCode || null,
+  );
+
+  readonly isCancelRsvpOpen = signal(false);
+  readonly isCancellingRsvp = signal(false);
+  readonly cancelRsvpError = signal('');
+
+  openCancelRsvp(): void {
+    this.isCancelRsvpOpen.set(true);
+    this.cancelRsvpError.set('');
+  }
+
+  closeCancelRsvp(): void {
+    if (this.isCancellingRsvp()) return;
+    this.isCancelRsvpOpen.set(false);
+    this.cancelRsvpError.set('');
+  }
+
+  confirmCancelRsvp(): void {
+    const ticketCode = this.activeTicketCode();
+    if (!ticketCode || this.isCancellingRsvp()) return;
+
+    this.isCancellingRsvp.set(true);
+    this.cancelRsvpError.set('');
+    this.rsvpService.cancelRsvp(ticketCode).subscribe({
+      next: () => {
+        this.isCancellingRsvp.set(false);
+        this.isCancelRsvpOpen.set(false);
+        this.userProgress.set(null);
+        this.rsvpSuccess.set(null);
+        const userId = this.auth.user()?.id;
+        this.event.update((ev) => {
+          if (!ev) return ev;
+          return {
+            ...ev,
+            spotsTaken: Math.max(0, ev.spotsTaken - 1),
+            registeredUserIds: userId
+              ? (ev.registeredUserIds ?? []).filter((id) => id !== userId)
+              : ev.registeredUserIds,
+          };
+        });
+      },
+      error: (err: HttpErrorResponse) => {
+        this.isCancellingRsvp.set(false);
+        this.cancelRsvpError.set(
+          err.error?.message ?? 'Could not cancel your RSVP. Please try again.',
+        );
+      },
+    });
   }
 
   ngOnInit(): void {

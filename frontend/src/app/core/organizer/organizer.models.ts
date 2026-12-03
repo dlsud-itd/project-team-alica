@@ -49,6 +49,8 @@ export interface OrganizerEvent {
   checkpoints_count?: number;
   admitted_count?: number;
   is_private?: boolean;
+  is_archived?: boolean;
+  archived_at?: string | null;
   banner_image_url?: string | null;
   speakers?: WizardSpeaker[];
   schedule?: EventScheduleItem[];

@@ -123,6 +123,24 @@ export class EventsController {
     };
   }
 
+  @Patch(':eventId/archive')
+  @UseGuards(JwtAuthGuard)
+  async archiveEvent(
+    @CurrentUser() user: UserSummaryDto,
+    @Param('eventId') eventId: string,
+    @Body() body: { archived?: boolean },
+  ): Promise<{ success: boolean; data: OrganizerEventDto }> {
+    const data = await this.eventsService.setArchived(
+      user,
+      eventId,
+      body?.archived ?? true,
+    );
+    return {
+      success: true,
+      data,
+    };
+  }
+
   @Patch(':eventId/review')
   @UseGuards(JwtAuthGuard)
   async reviewEvent(

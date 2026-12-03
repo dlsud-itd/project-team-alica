@@ -274,6 +274,22 @@
       <div class="edit-dialog-actions">
         <button class="button button-secondary" type="button" (click)="closeReview()">Cancel</button>
         <button
+          class="button button-secondary"
+          type="button"
+          [disabled]="archiving() || submittingDecision() !== null"
+          (click)="toggleArchive()"
+        >
+          {{
+            archiving()
+              ? event.is_archived
+                ? 'Unarchiving…'
+                : 'Archiving…'
+              : event.is_archived
+                ? 'Unarchive'
+                : 'Archive'
+          }}
+        </button>
+        <button
           class="button button-danger"
           type="button"
           [disabled]="submittingDecision() !== null || event.approval_status === 'Rejected'"

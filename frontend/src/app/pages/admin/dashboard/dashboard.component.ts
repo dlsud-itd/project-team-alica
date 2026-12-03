@@ -80,6 +80,33 @@ export class AdminDashboard {
   readonly reviewNotes = new FormControl('', { nonNullable: true });
   readonly reviewError = signal('');
   readonly submittingDecision = signal<ReviewDecision | null>(null);
+  readonly archiving = signal(false);
+
+  toggleArchive(): void {
+    const event = this.reviewingEvent();
+    if (!event || this.archiving()) return;
+
+    const nextArchived = !event.is_archived;
+    this.archiving.set(true);
+    this.reviewError.set('');
+    this.adminEvents.setArchived(event.id, nextArchived).subscribe({
+      next: (updated) => {
+        this.archiving.set(false);
+        this.notice.set(
+          nextArchived
+            ? `"${updated.name}" was archived and hidden from public listings.`
+            : `"${updated.name}" was unarchived.`,
+        );
+        this.closeReview();
+      },
+      error: (err: HttpErrorResponse) => {
+        this.archiving.set(false);
+        this.reviewError.set(
+          err.error?.message ?? 'Could not update archive status. Please try again.',
+        );
+      },
+    });
+  }
 
   openReview(event: AdminEvent): void {
     this.reviewingEvent.set(event);

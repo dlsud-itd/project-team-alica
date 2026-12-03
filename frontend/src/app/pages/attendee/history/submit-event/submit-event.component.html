@@ -28,9 +28,6 @@
             <span class="se-item-meta">
               {{ event.starts_at | date: 'MMM d, y • h:mm a' }} · {{ event.venue }}
             </span>
-            @if (event.approval_status === 'Rejected' && event.review_notes) {
-              <span class="se-review-note">Admin note: {{ event.review_notes }}</span>
-            }
           </div>
           <span class="se-badge" [attr.data-status]="event.approval_status">
             <span class="se-badge-dot" aria-hidden="true"></span>

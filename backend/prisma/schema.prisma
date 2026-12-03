@@ -133,7 +133,6 @@ model Event {
   // Organizer-submitted events start as PENDING until an admin reviews them.
   // Private events or admin-created events default to APPROVED.
   approvalStatus EventApprovalStatus @default(APPROVED)
-  reviewNotes    String?
   reviewedAt     DateTime?
   reviewedById   String?
   reviewedBy     User?               @relation("ReviewedEvents", fields: [reviewedById], references: [id], onDelete: SetNull)

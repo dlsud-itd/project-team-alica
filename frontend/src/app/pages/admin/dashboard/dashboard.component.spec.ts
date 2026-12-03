@@ -21,7 +21,6 @@ const baseEvent: AdminEvent = {
   description: 'Hands-on agent building',
   allow_walk_ins: false,
   approval_status: 'Pending',
-  review_notes: null,
   reviewed_at: null,
   submitted_at: '2026-10-29T00:00:00.000Z',
   organizer_name: 'Campus Organizer',
@@ -88,28 +87,17 @@ describe('AdminDashboard', () => {
     expect(component.notice()).toContain('approved');
   });
 
-  it('should require notes before rejecting', () => {
+  it('should reject an event', () => {
     component.openReview(baseEvent);
-    component.submitReview('REJECTED');
-
-    httpMock.expectNone(`${API}/evt-1/review`);
-    expect(component.reviewError()).toContain('reason');
-    expect(component.reviewingEvent()).not.toBeNull();
-  });
-
-  it('should reject with notes', () => {
-    component.openReview(baseEvent);
-    component.reviewNotes.setValue('Venue is unavailable that day.');
     component.submitReview('REJECTED');
 
     const req = httpMock.expectOne(`${API}/evt-1/review`);
     expect(req.request.body).toEqual({
       decision: 'REJECTED',
-      notes: 'Venue is unavailable that day.',
     });
     req.flush({
       success: true,
-      data: { ...baseEvent, approval_status: 'Rejected', review_notes: 'Venue is unavailable that day.' },
+      data: { ...baseEvent, approval_status: 'Rejected' },
     });
 
     expect(component.counts().Rejected).toBe(1);

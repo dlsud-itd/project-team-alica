@@ -256,21 +256,6 @@
         <div class="edit-alert" role="alert">{{ reviewError() }}</div>
       }
 
-      <div class="edit-form">
-        <div class="form-group">
-          <label for="review-notes">
-            Notes for the organizer
-            <span class="field-hint">(required when rejecting)</span>
-          </label>
-          <textarea
-            id="review-notes"
-            rows="3"
-            [formControl]="reviewNotes"
-            placeholder="e.g. Please confirm the venue booking and adjust the end time."
-          ></textarea>
-        </div>
-      </div>
-
       <div class="edit-dialog-actions">
         <button class="button button-secondary" type="button" (click)="closeReview()">Cancel</button>
         <button

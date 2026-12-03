@@ -195,7 +195,6 @@ export interface OrganizerEventDto {
   description: string;
   allow_walk_ins: boolean;
   approval_status: ApprovalStatusLabel;
-  review_notes: string | null;
   reviewed_at: string | null;
   submitted_at: string;
   is_private?: boolean;
@@ -413,7 +412,6 @@ export class CreateEventDto {
 
 export class ReviewEventDto {
   decision!: 'APPROVED' | 'REJECTED';
-  notes?: string;
 }
 
 const REGISTRANT_STATUS_LABELS: Record<TicketStatus, RegistrantStatus> = {
@@ -2010,7 +2008,6 @@ export class EventsService {
       event.approvalStatus === EventApprovalStatus.REJECTED
     ) {
       data.approvalStatus = EventApprovalStatus.PENDING;
-      data.reviewNotes = null;
       data.reviewedAt = null;
       data.reviewedBy = { disconnect: true };
     }
@@ -2144,12 +2141,6 @@ export class EventsService {
         "Decision must be either 'APPROVED' or 'REJECTED'",
       );
     }
-    const notes = dto.notes?.trim() || null;
-    if (dto.decision === 'REJECTED' && !notes) {
-      throw new BadRequestException(
-        'Please provide a reason so the organizer can revise the event',
-      );
-    }
 
     const event = await this.prisma.event.findFirst({
       where: { id: eventId, deletedAt: null },
@@ -2162,7 +2153,6 @@ export class EventsService {
       where: { id: eventId },
       data: {
         approvalStatus: dto.decision,
-        reviewNotes: notes,
         reviewedAt: new Date(),
         reviewedById: user.id,
       },
@@ -2433,7 +2423,6 @@ export class EventsService {
       allow_walk_ins: ev.allowWalkIns,
       require_student_id: ev.requireStudentId,
       approval_status: APPROVAL_STATUS_LABELS[ev.approvalStatus],
-      review_notes: ev.reviewNotes,
       reviewed_at: ev.reviewedAt?.toISOString() ?? null,
       submitted_at: ev.createdAt.toISOString(),
       is_private: ev.isPrivate,

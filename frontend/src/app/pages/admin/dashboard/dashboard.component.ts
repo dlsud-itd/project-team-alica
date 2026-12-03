@@ -77,19 +77,16 @@ export class AdminDashboard {
 
   // Review dialog state
   readonly reviewingEvent = signal<AdminEvent | null>(null);
-  readonly reviewNotes = new FormControl('', { nonNullable: true });
   readonly reviewError = signal('');
   readonly submittingDecision = signal<ReviewDecision | null>(null);
 
   openReview(event: AdminEvent): void {
     this.reviewingEvent.set(event);
-    this.reviewNotes.setValue(event.review_notes ?? '');
     this.reviewError.set('');
   }
 
   closeReview(): void {
     this.reviewingEvent.set(null);
-    this.reviewNotes.reset();
     this.reviewError.set('');
   }
 
@@ -97,15 +94,9 @@ export class AdminDashboard {
     const event = this.reviewingEvent();
     if (!event) return;
 
-    const notes = this.reviewNotes.value.trim();
-    if (decision === 'REJECTED' && !notes) {
-      this.reviewError.set('Please add a reason so the organizer knows what to revise.');
-      return;
-    }
-
     this.submittingDecision.set(decision);
     this.adminEvents
-      .reviewEvent(event.id, { decision, ...(notes ? { notes } : {}) })
+      .reviewEvent(event.id, { decision })
       .subscribe({
         next: (updated) => {
           this.submittingDecision.set(null);

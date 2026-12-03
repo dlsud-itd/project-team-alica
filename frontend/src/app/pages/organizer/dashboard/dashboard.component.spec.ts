@@ -22,7 +22,6 @@ const EVENT: OrganizerEvent = {
   description: '',
   allow_walk_ins: false,
   approval_status: 'Approved',
-  review_notes: null,
   reviewed_at: null,
   submitted_at: '2026-10-01T00:00:00.000Z',
   organizers: [],

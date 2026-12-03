@@ -858,6 +858,105 @@ export class CertificatesService {
     };
   }
 
+  /**
+   * A certificate is locked when its event is still live and the attendee no longer
+   * meets the event's current required booths (e.g. the organizer added a new one).
+   * Deleted events are frozen, so their certificates never lock.
+   */
+  private async isCertificateLocked(cert: {
+    ticket: { id: string; ticketCode: string; eventId: string } | null;
+    event: { title: string; organizerId: string; deletedAt: Date | null } | null;
+  }): Promise<boolean> {
+    if (!cert.ticket || !cert.event || cert.event.deletedAt) return false;
+    const progress = await computeTicketProgress(this.prisma, {
+      id: cert.ticket.id,
+      ticketCode: cert.ticket.ticketCode,
+      eventId: cert.ticket.eventId,
+      event: { title: cert.event.title, organizerId: cert.event.organizerId },
+    });
+    return (
+      progress.certification.hasRequiredBooths && !progress.certification.eligible
+    );
+  }
+
+  /** Batch lock check for getMyCertificates to avoid N+1 progress queries. */
+  private async findLockedCertificateIds(
+    rows: Array<{
+      id: string;
+      ticket: { id: string; ticketCode: string; eventId: string } | null;
+      event: { deletedAt: Date | null } | null;
+    }>,
+  ): Promise<Set<string>> {
+    const liveRows = rows.filter(
+      (r): r is typeof r & { ticket: NonNullable<typeof r.ticket> } =>
+        Boolean(r.ticket && r.event && !r.event.deletedAt),
+    );
+    if (liveRows.length === 0) return new Set();
+
+    const eventIds = [...new Set(liveRows.map((r) => r.ticket.eventId))];
+    const requiredCheckpoints = await this.prisma.checkpoint.findMany({
+      where: {
+        eventId: { in: eventIds },
+        isActive: true,
+        deletedAt: null,
+        type: { in: STAMP_CHECKPOINT_TYPES },
+        requiredForCertification: true,
+      },
+      select: { id: true, eventId: true },
+    });
+
+    const requiredByEvent = new Map<string, string[]>();
+    for (const cp of requiredCheckpoints) {
+      const list = requiredByEvent.get(cp.eventId) ?? [];
+      list.push(cp.id);
+      requiredByEvent.set(cp.eventId, list);
+    }
+    if (requiredByEvent.size === 0) return new Set();
+
+    const rowsWithReqs = liveRows.filter((r) =>
+      requiredByEvent.has(r.ticket.eventId),
+    );
+    const logs = await this.prisma.attendanceLog.findMany({
+      where: {
+        scanResult: 'SUCCESS',
+        checkpointId: { in: requiredCheckpoints.map((cp) => cp.id) },
+        OR: rowsWithReqs.flatMap((r) => [
+          { ticketId: r.ticket.id },
+          { ticketCode: { equals: r.ticket.ticketCode, mode: 'insensitive' as const } },
+        ]),
+      },
+      select: { checkpointId: true, ticketId: true, ticketCode: true },
+    });
+
+    const visitedByTicketId = new Map<string, Set<string>>();
+    const visitedByCode = new Map<string, Set<string>>();
+    for (const log of logs) {
+      if (log.ticketId) {
+        const set = visitedByTicketId.get(log.ticketId) ?? new Set<string>();
+        set.add(log.checkpointId);
+        visitedByTicketId.set(log.ticketId, set);
+      }
+      if (log.ticketCode) {
+        const code = log.ticketCode.toLowerCase();
+        const set = visitedByCode.get(code) ?? new Set<string>();
+        set.add(log.checkpointId);
+        visitedByCode.set(code, set);
+      }
+    }
+
+    const lockedIds = new Set<string>();
+    for (const row of rowsWithReqs) {
+      const requiredIds = requiredByEvent.get(row.ticket.eventId) ?? [];
+      const byId = visitedByTicketId.get(row.ticket.id);
+      const byCode = visitedByCode.get(row.ticket.ticketCode.toLowerCase());
+      const missingRequired = requiredIds.some(
+        (cpId) => !byId?.has(cpId) && !byCode?.has(cpId),
+      );
+      if (missingRequired) lockedIds.add(row.id);
+    }
+    return lockedIds;
+  }
+
   async getMyCertificateForEvent(
     user: UserSummaryDto,
     eventIdOrSlug: string,
@@ -921,7 +1020,10 @@ export class CertificatesService {
         template.backgroundBytes.length > 0,
     );
 
-    if (existing) {
+    const lockedByNewBooth =
+      progress.certification.hasRequiredBooths && !progress.certification.eligible;
+
+    if (existing && !lockedByNewBooth) {
       return {
         state: 'READY',
         eventId: event.id,
@@ -1043,12 +1145,25 @@ export class CertificatesService {
             },
           },
         ],
-        event: { deletedAt: null },
+      },
+      select: {
+        id: true,
+        certificateCode: true,
+        eventId: true,
+        eventName: true,
+        eventDateText: true,
+        attendeeName: true,
+        issuedAt: true,
+        ticket: { select: { id: true, ticketCode: true, eventId: true } },
+        event: { select: { deletedAt: true } },
       },
       orderBy: { issuedAt: 'desc' },
     });
 
-    return rows.map((row) => this.toIssuedSummary(row, originBaseUrl));
+    const lockedIds = await this.findLockedCertificateIds(rows);
+    return rows
+      .filter((row) => !lockedIds.has(row.id))
+      .map((row) => this.toIssuedSummary(row, originBaseUrl));
   }
 
   async downloadCertificatePdf(
@@ -1058,11 +1173,15 @@ export class CertificatesService {
     const cert = await this.prisma.issuedCertificate.findUnique({
       where: { id: certificateId },
       include: {
-        ticket: { select: { userId: true, email: true } },
+        ticket: {
+          select: { id: true, ticketCode: true, eventId: true, userId: true, email: true },
+        },
         event: {
           select: {
             slug: true,
+            title: true,
             organizerId: true,
+            deletedAt: true,
             organizers: { select: { userId: true } },
           },
         },
@@ -1072,16 +1191,18 @@ export class CertificatesService {
       throw new NotFoundException('Certificate not found.');
     }
 
+    const email = user.email.toLowerCase();
     const isOwner =
       cert.userId === user.id ||
-      cert.ticket.userId === user.id ||
-      cert.attendeeEmail.toLowerCase() === user.email.toLowerCase() ||
-      cert.ticket.email.toLowerCase() === user.email.toLowerCase();
+      cert.ticket?.userId === user.id ||
+      cert.attendeeEmail.toLowerCase() === email ||
+      cert.ticket?.email.toLowerCase() === email;
 
     const isEventAdminOrOrganizer =
       user.role === 'ADMIN' ||
-      cert.event.organizerId === user.id ||
-      cert.event.organizers.some((o) => o.userId === user.id);
+      (cert.event !== null &&
+        (cert.event.organizerId === user.id ||
+          cert.event.organizers.some((o) => o.userId === user.id)));
 
     if (!isOwner && !isEventAdminOrOrganizer) {
       throw new ForbiddenException(
@@ -1089,7 +1210,13 @@ export class CertificatesService {
       );
     }
 
-    const slug = cert.event.slug || 'event';
+    if (!isEventAdminOrOrganizer && (await this.isCertificateLocked(cert))) {
+      throw new ForbiddenException(
+        'This certificate is locked until you complete all required booths.',
+      );
+    }
+
+    const slug = cert.event?.slug || 'event';
     return {
       pdfBytes: new Uint8Array(cert.pdfBytes),
       fileName: `${slug}-${cert.certificateCode}.pdf`,
@@ -1114,10 +1241,12 @@ export class CertificatesService {
         eventName: true,
         eventDateText: true,
         issuedAt: true,
+        ticket: { select: { id: true, ticketCode: true, eventId: true } },
+        event: { select: { title: true, organizerId: true, deletedAt: true } },
       },
     });
 
-    if (!cert) {
+    if (!cert || (await this.isCertificateLocked(cert))) {
       throw new NotFoundException(
         `Certificate '${clean}' could not be found or is invalid.`,
       );

@@ -104,9 +104,6 @@ export class StampCardComponent {
     if (!cert.hasRequiredBooths) {
       return 'No booths required for certification';
     }
-    if (this.certificateEarned() && !cert.eligible) {
-      return `Certificate earned · ${cert.requiredVisitedCount} of ${cert.requiredTotalCount} required booths (newer booths are optional for you)`;
-    }
     if (cert.eligible) {
       return `Certification requirements fulfilled (${cert.requiredVisitedCount} of ${cert.requiredTotalCount} required)`;
     }

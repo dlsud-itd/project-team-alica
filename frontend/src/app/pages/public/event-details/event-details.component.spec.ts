@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -122,6 +123,8 @@ describe('EventDetailsComponent', () => {
           },
           message: 'Your certificate is ready.',
         }),
+      downloadCertificatePdf: () =>
+        of(new Blob(['%PDF-1.4'], { type: 'application/pdf' })),
     };
 
     await TestBed.configureTestingModule({
@@ -536,5 +539,72 @@ describe('EventDetailsComponent', () => {
     expect(el.textContent).toContain('Cloud Expo Booth');
     expect(el.textContent).toContain('Demo Pod');
     expect(el.textContent).toContain('Requires gate entry');
+  });
+
+  it('opens the certificate viewer on the event page from the celebration dialog and replays after IN_PROGRESS', async () => {
+    const key = 'celebrated-cert-evt-devcon-manila-2026';
+    localStorage.setItem(key, '1');
+
+    authServiceSpy.user = () => ({
+      id: 'user-123',
+      email: 'attendee@test.com',
+      fullName: 'Alex Martin',
+      role: 'USER',
+    });
+    authServiceSpy.isAuthenticated = () => true;
+
+    fixture.detectChanges();
+
+    httpTesting
+      .expectOne(`${environment.apiUrl}/events/devcon-manila-2026`)
+      .flush({ success: true, data: mockEvent });
+    httpTesting
+      .expectOne(`${environment.apiUrl}/registrations/event/evt-devcon-manila-2026/progress`)
+      .flush({
+        success: true,
+        data: {
+          ticketCode: 'CHK-2026-9812A',
+          eventId: 'evt-devcon-manila-2026',
+          eventName: 'DevCon Manila 2026',
+          visitedCount: 1,
+          totalCount: 2,
+          percent: 50,
+          completed: false,
+          stamps: [],
+        },
+      });
+    fixture.detectChanges();
+
+    // IN_PROGRESS clears the celebration flag so it replays once re-earned
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(component.celebration()).toBe(false);
+
+    // Re-earning the certificate opens the celebration dialog
+    component.retryCertificate();
+    fixture.detectChanges();
+    expect(component.celebration()).toBe(true);
+    expect(localStorage.getItem(key)).toBe('1');
+
+    const el = fixture.nativeElement as HTMLElement;
+    const passportEl = el.querySelector('#event_passport_section') as HTMLElement | null;
+    expect(passportEl).toBeTruthy();
+    const scrollSpy = vi.fn();
+    if (passportEl) {
+      passportEl.scrollIntoView = scrollSpy;
+    }
+
+    const viewBtn = el.querySelector<HTMLButtonElement>('app-celebration-dialog .btn-primary');
+    expect(viewBtn?.textContent?.trim()).toBe('View my certificate');
+    viewBtn?.click();
+    fixture.detectChanges();
+
+    expect(component.celebration()).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    fixture.detectChanges();
+
+    expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+    expect(el.querySelector('.cert-modal-backdrop')).toBeTruthy();
+    expect(el.querySelector('#cert-viewer-title')?.textContent).toContain('DevCon Manila 2026');
+    localStorage.removeItem(key);
   });
 });

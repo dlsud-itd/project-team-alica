@@ -430,9 +430,25 @@ describe('CertificatesService', () => {
       userId: attendee1.id,
       attendeeEmail: attendee1.email,
       pdfBytes: Buffer.from('%PDF-1.4'),
-      ticket: { userId: attendee1.id, email: attendee1.email },
-      event: { slug: 'tech-expo-2026', organizerId: 'usr-org', organizers: [] },
+      ticket: {
+        id: 'tkt-1',
+        ticketCode: 'TKT-1',
+        eventId: 'evt-1',
+        userId: attendee1.id,
+        email: attendee1.email,
+      },
+      event: {
+        slug: 'tech-expo-2026',
+        title: eventRow.title,
+        organizerId: 'usr-org',
+        deletedAt: null,
+        organizers: [],
+      },
     });
+    prisma.attendanceLog.findMany.mockResolvedValue([
+      { checkpointId: 'chk-req-1', scannedAt: new Date() },
+      { checkpointId: 'chk-req-2', scannedAt: new Date() },
+    ]);
 
     await expect(
       service.downloadCertificatePdf(attendee2, 'cert-row-1'),
@@ -442,19 +458,204 @@ describe('CertificatesService', () => {
     expect(own.fileName).toContain('CERT-2026-ABC123.pdf');
   });
 
-  it('verifies certificate publicly without exposing email or ticket codes', async () => {
+  it('locks an issued certificate on a live event when a new required booth is added and unlocks once visited', async () => {
+    prisma.ticket.findFirst.mockResolvedValue({
+      id: 'tkt-1',
+      ticketCode: 'TKT-1',
+      eventId: 'evt-1',
+      event: { title: eventRow.title, organizerId: eventRow.organizerId },
+    });
+    prisma.certificateTemplate.findUnique.mockResolvedValue({
+      status: CertificateTemplateStatus.ACTIVE,
+      backgroundBytes: SAMPLE_PNG,
+    });
+    prisma.issuedCertificate.findUnique.mockResolvedValue({
+      id: 'cert-row-1',
+      certificateCode: 'CERT-2026-ABC123',
+      eventId: 'evt-1',
+      eventName: eventRow.title,
+      eventDateText: 'December 15, 2026',
+      attendeeName: attendee1.fullName,
+      issuedAt: new Date('2026-12-15T10:00:00Z'),
+    });
+    // Attendee visited chk-req-1 only; chk-req-2 was added later
+    prisma.attendanceLog.findMany.mockResolvedValue([
+      { checkpointId: 'chk-req-1', scannedAt: new Date() },
+    ]);
+
+    const lockedStatus = await service.getMyCertificateForEvent(
+      attendee1,
+      'evt-1',
+    );
+    expect(lockedStatus.state).toBe('IN_PROGRESS');
+    expect(lockedStatus.certificate).toBeNull();
+    expect(lockedStatus.message).toContain('1 remaining');
+
+    // Once chk-req-2 is visited, the existing certificate returns as READY
+    prisma.attendanceLog.findMany.mockResolvedValue([
+      { checkpointId: 'chk-req-1', scannedAt: new Date() },
+      { checkpointId: 'chk-req-2', scannedAt: new Date() },
+    ]);
+    const unlockedStatus = await service.getMyCertificateForEvent(
+      attendee1,
+      'evt-1',
+    );
+    expect(unlockedStatus.state).toBe('READY');
+    expect(unlockedStatus.certificate?.certificateCode).toBe(
+      'CERT-2026-ABC123',
+    );
+  });
+
+  it('filters locked live certificates in getMyCertificates while keeping deleted-event certificates without loading pdfBytes', async () => {
+    prisma.issuedCertificate.findMany.mockResolvedValue([
+      {
+        id: 'cert-unlocked',
+        certificateCode: 'CERT-2026-UNLOCKED',
+        eventId: 'evt-1',
+        eventName: 'Live Unlocked Event',
+        eventDateText: 'Dec 15, 2026',
+        attendeeName: attendee1.fullName,
+        issuedAt: new Date('2026-12-15T10:00:00Z'),
+        ticket: { id: 'tkt-1', ticketCode: 'TKT-1', eventId: 'evt-1' },
+        event: { deletedAt: null },
+      },
+      {
+        id: 'cert-locked',
+        certificateCode: 'CERT-2026-LOCKED',
+        eventId: 'evt-2',
+        eventName: 'Live Locked Event',
+        eventDateText: 'Dec 16, 2026',
+        attendeeName: attendee1.fullName,
+        issuedAt: new Date('2026-12-16T10:00:00Z'),
+        ticket: { id: 'tkt-2', ticketCode: 'TKT-2', eventId: 'evt-2' },
+        event: { deletedAt: null },
+      },
+      {
+        id: 'cert-deleted',
+        certificateCode: 'CERT-2026-DELETED',
+        eventId: 'evt-3',
+        eventName: 'Deleted Event',
+        eventDateText: 'Dec 17, 2026',
+        attendeeName: attendee1.fullName,
+        issuedAt: new Date('2026-12-17T10:00:00Z'),
+        ticket: { id: 'tkt-3', ticketCode: 'TKT-3', eventId: 'evt-3' },
+        event: { deletedAt: new Date('2026-12-18T00:00:00Z') },
+      },
+    ]);
+    prisma.checkpoint.findMany.mockResolvedValue([
+      { id: 'cp-1', eventId: 'evt-1' },
+      { id: 'cp-2', eventId: 'evt-2' },
+      { id: 'cp-3', eventId: 'evt-3' },
+    ]);
+    // Only evt-1's required checkpoint is visited (matched via case-insensitive ticketCode)
+    prisma.attendanceLog.findMany.mockResolvedValue([
+      { checkpointId: 'cp-1', ticketId: null, ticketCode: 'tkt-1' },
+    ]);
+
+    const result = await service.getMyCertificates(attendee1);
+    expect(result.map((c) => c.certificateCode)).toEqual([
+      'CERT-2026-UNLOCKED',
+      'CERT-2026-DELETED',
+    ]);
+
+    const findManyArg = prisma.issuedCertificate.findMany.mock.calls[0][0];
+    expect(findManyArg.select).toBeDefined();
+    expect(findManyArg.select.pdfBytes).toBeUndefined();
+    expect(prisma.checkpoint.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.attendanceLog.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks attendee PDF download when locked but allows organizer and deleted-event downloads', async () => {
+    const lockedCert = {
+      id: 'cert-locked',
+      certificateCode: 'CERT-2026-LOCKED',
+      userId: attendee1.id,
+      attendeeEmail: attendee1.email,
+      pdfBytes: Buffer.from('%PDF-1.4'),
+      ticket: {
+        id: 'tkt-1',
+        ticketCode: 'TKT-1',
+        eventId: 'evt-1',
+        userId: attendee1.id,
+        email: attendee1.email,
+      },
+      event: {
+        slug: 'tech-expo-2026',
+        title: eventRow.title,
+        organizerId: 'usr-org',
+        deletedAt: null,
+        organizers: [],
+      },
+    };
+    prisma.issuedCertificate.findUnique.mockResolvedValue(lockedCert);
+    prisma.attendanceLog.findMany.mockResolvedValue([]);
+
+    await expect(
+      service.downloadCertificatePdf(attendee1, 'cert-locked'),
+    ).rejects.toThrow(ForbiddenException);
+
+    const orgDownload = await service.downloadCertificatePdf(
+      organizer,
+      'cert-locked',
+    );
+    expect(orgDownload.fileName).toContain('CERT-2026-LOCKED.pdf');
+
+    prisma.issuedCertificate.findUnique.mockResolvedValue({
+      ...lockedCert,
+      event: {
+        ...lockedCert.event,
+        deletedAt: new Date('2026-12-18T00:00:00Z'),
+      },
+    });
+    const deletedDownload = await service.downloadCertificatePdf(
+      attendee1,
+      'cert-locked',
+    );
+    expect(deletedDownload.fileName).toContain('CERT-2026-LOCKED.pdf');
+  });
+
+  it('verifies certificate publicly without exposing email or ticket codes and rejects locked live certificates', async () => {
     prisma.issuedCertificate.findFirst.mockResolvedValue({
       certificateCode: 'CERT-2026-ABC123',
       attendeeName: 'Juan Dela Cruz',
       eventName: 'Technology and Innovation Expo 2026',
       eventDateText: 'December 15, 2026',
       issuedAt: new Date('2026-12-15T10:00:00Z'),
+      ticket: { id: 'tkt-1', ticketCode: 'TKT-1', eventId: 'evt-1' },
+      event: { title: eventRow.title, organizerId: 'usr-org', deletedAt: null },
     });
+    prisma.attendanceLog.findMany.mockResolvedValue([
+      { checkpointId: 'chk-req-1', scannedAt: new Date() },
+      { checkpointId: 'chk-req-2', scannedAt: new Date() },
+    ]);
 
     const verified = await service.verifyCertificate('CERT-2026-ABC123');
     expect(verified.valid).toBe(true);
     expect(verified.attendeeName).toBe('Juan Dela Cruz');
     expect((verified as any).attendeeEmail).toBeUndefined();
+
+    // Locked when a required booth is missing
+    prisma.attendanceLog.findMany.mockResolvedValue([]);
+    await expect(service.verifyCertificate('CERT-2026-ABC123')).rejects.toThrow(
+      NotFoundException,
+    );
+
+    // Deleted event keeps verification working even with unvisited booths
+    prisma.issuedCertificate.findFirst.mockResolvedValue({
+      certificateCode: 'CERT-2026-ABC123',
+      attendeeName: 'Juan Dela Cruz',
+      eventName: 'Technology and Innovation Expo 2026',
+      eventDateText: 'December 15, 2026',
+      issuedAt: new Date('2026-12-15T10:00:00Z'),
+      ticket: { id: 'tkt-1', ticketCode: 'TKT-1', eventId: 'evt-1' },
+      event: {
+        title: eventRow.title,
+        organizerId: 'usr-org',
+        deletedAt: new Date('2026-12-18T00:00:00Z'),
+      },
+    });
+    const deletedVerified = await service.verifyCertificate('CERT-2026-ABC123');
+    expect(deletedVerified.valid).toBe(true);
 
     prisma.issuedCertificate.findFirst.mockResolvedValue(null);
     await expect(service.verifyCertificate('CERT-INVALID')).rejects.toThrow(

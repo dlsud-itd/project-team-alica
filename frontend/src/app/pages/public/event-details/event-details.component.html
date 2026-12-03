@@ -107,7 +107,11 @@
         <main class="main-column">
           <!-- Digital Stamp Card / Event Passport Section -->
           @if (!preview() && (isRegistered() || isPassportVisible() || userProgress() || progressLoading() || progressError())) {
-            <section class="details-section passport-section" id="event_passport_section">
+            <section
+              class="details-section passport-section"
+              id="event_passport_section"
+              #passportSection
+            >
               <div class="section-badge-header">
                 <span class="section-eyebrow">DIGITAL STAMP CARD</span>
                 @if (userProgress()?.ticketCode || rsvpSuccess()?.ticketCode) {
@@ -707,6 +711,7 @@
   @if (celebration() && event(); as ev) {
     <app-celebration-dialog
       [eventName]="ev.title"
+      (viewCertificate)="viewCertificateFromCelebration()"
       (dismissed)="celebration.set(false)"
     />
   }

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -108,17 +108,38 @@ export class EventDetailsComponent implements OnInit {
 
   readonly celebration = signal(false);
 
+  private readonly certCard = viewChild(EventCertificateCardComponent);
+  private readonly passportSection = viewChild<ElementRef<HTMLElement>>('passportSection');
+
+  /** "View certificate" in the celebration dialog: open the viewer here, not the profile. */
+  viewCertificateFromCelebration(): void {
+    this.celebration.set(false);
+    const cert = this.certificateStatus()?.certificate;
+    if (!cert) return;
+    setTimeout(() => {
+      this.passportSection()?.nativeElement.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+      void this.certCard()?.viewCertificate(cert);
+    }, 0);
+  }
+
   private readonly celebrateOnReady = effect(() => {
     const ev = this.event();
     const state = this.certificateStatus()?.state;
-    if (!ev || this.preview() || state !== 'READY') return;
+    if (!ev || this.preview() || !state) return;
 
     const key = `celebrated-cert-${ev.id}`;
     try {
-      if (localStorage.getItem(key)) return;
+      if (state === 'IN_PROGRESS') {
+        localStorage.removeItem(key); // locked again, so celebrate again when re-earned
+        return;
+      }
+      if (state !== 'READY' || localStorage.getItem(key)) return;
       localStorage.setItem(key, '1');
     } catch {
-      // storage unavailable: show it anyway
+      if (state !== 'READY') return;
     }
     untracked(() => this.celebration.set(true));
   });

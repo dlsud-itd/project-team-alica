@@ -166,6 +166,13 @@ export class AuthService {
     }
   }
 
+  /** Updates the cached user's avatarUrl in memory and localStorage. */
+  setAvatarUrl(avatarUrl: string | null): void {
+    const current = this.session();
+    if (!current) return;
+    this.setSession({ ...current.user, avatarUrl }, current.token);
+  }
+
   logout(redirectTo: string | null = '/login'): void {
     this.session.set(null);
     try {

@@ -19,6 +19,7 @@ export interface AuthUser {
   role: UserRole;
   studentId?: string | null;
   affiliation?: string | null;
+  avatarUrl?: string | null;
   mustChangePassword?: boolean;
 }
 

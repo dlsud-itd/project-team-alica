@@ -23,7 +23,13 @@
     <div class="navbar-actions">
       @if (auth.isAuthenticated()) {
         <a routerLink="/profile" routerLinkActive="active" class="user-pill" aria-label="View user profile">
-          <span class="user-avatar" aria-hidden="true">{{ auth.user()?.fullName?.charAt(0) || 'U' }}</span>
+          <span class="user-avatar" aria-hidden="true">
+            @if (auth.user()?.avatarUrl; as avatar) {
+              <img class="user-avatar-img" [src]="avatar" alt="" />
+            } @else {
+              {{ auth.user()?.fullName?.charAt(0) || 'U' }}
+            }
+          </span>
           <span class="user-name">{{ auth.user()?.fullName }}</span>
         </a>
         <button

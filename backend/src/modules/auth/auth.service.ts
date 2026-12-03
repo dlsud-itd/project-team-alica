@@ -119,6 +119,7 @@ export class AuthService {
         role: true,
         studentId: true,
         affiliation: true,
+        avatarUrl: true,
         isActive: true,
         mustChangePassword: true,
       },
@@ -143,6 +144,7 @@ export class AuthService {
         role: user.role,
         studentId: user.studentId,
         affiliation: user.affiliation,
+        avatarUrl: user.avatarUrl,
         mustChangePassword: user.mustChangePassword,
       },
       token,
@@ -225,6 +227,7 @@ export class AuthService {
           role: true,
           studentId: true,
           affiliation: true,
+          avatarUrl: true,
           isActive: true,
           mustChangePassword: true,
         },
@@ -241,6 +244,7 @@ export class AuthService {
         role: user.role,
         studentId: user.studentId,
         affiliation: user.affiliation,
+        avatarUrl: user.avatarUrl,
         mustChangePassword: user.mustChangePassword,
       };
     } catch {
@@ -303,6 +307,7 @@ export class AuthService {
         role: true,
         studentId: true,
         affiliation: true,
+        avatarUrl: true,
         isActive: true,
       },
     });

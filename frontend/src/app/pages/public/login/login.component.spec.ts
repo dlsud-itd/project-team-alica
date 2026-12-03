@@ -255,4 +255,35 @@ describe('Login', () => {
     expect(component.showForgotModal).toBe(true);
     expect(component.forgotError).toBe('Invalid or expired reset code');
   });
+
+  it('should pass rememberMe flag to setSession on login', () => {
+    vi.spyOn(authService, 'login').mockReturnValue(
+      of({
+        success: true,
+        data: {
+          user: {
+            id: 'usr-1',
+            email: 'staff@checkpoint.ph',
+            fullName: 'Station Operator',
+            role: 'STAFF',
+          },
+          token: 'jwt-token-staff',
+        },
+      }),
+    );
+    const setSessionSpy = vi.spyOn(authService, 'setSession');
+
+    component.loginForm.patchValue({
+      email: 'staff@checkpoint.ph',
+      password: 'SecurePassword123!',
+      rememberMe: true,
+    });
+    component.onSubmit();
+
+    expect(setSessionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'usr-1' }),
+      'jwt-token-staff',
+      true,
+    );
+  });
 });

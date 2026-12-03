@@ -106,7 +106,7 @@ export class AuthService {
         tap((user) => {
           const currentSession = this.session();
           if (currentSession) {
-            this.setSession(user, currentSession.token);
+            this.setSession(user, currentSession.token, this.isPersistedInLocalStorage());
           }
         }),
       );
@@ -152,7 +152,7 @@ export class AuthService {
   }
 
   /** Call this after a successful login/register API response. */
-  setSession(user: AuthUser, token: string): void {
+  setSession(user: AuthUser, token: string, rememberMe = true): void {
     const previousUserId = this.session()?.user.id;
     if (previousUserId && previousUserId !== user.id) {
       this.clearClientSessionState();
@@ -160,7 +160,10 @@ export class AuthService {
     const session = { user, token };
     this.session.set(session);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+      const target = rememberMe ? localStorage : sessionStorage;
+      const other = rememberMe ? sessionStorage : localStorage;
+      target.setItem(STORAGE_KEY, JSON.stringify(session));
+      other.removeItem(STORAGE_KEY);
     } catch {
       // Storage unavailable (e.g. private mode); session lives in memory only.
     }
@@ -170,6 +173,7 @@ export class AuthService {
     this.session.set(null);
     try {
       localStorage.removeItem(STORAGE_KEY);
+      sessionStorage.removeItem(STORAGE_KEY);
     } catch {}
     this.clearClientSessionState();
     if (redirectTo) {
@@ -212,10 +216,39 @@ export class AuthService {
 
   private restore(): Session | null {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as Session) : null;
+      const raw =
+        localStorage.getItem(STORAGE_KEY) ?? sessionStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      const session = JSON.parse(raw) as Session;
+      if (!session?.token || !session?.user || this.isTokenExpired(session.token)) {
+        localStorage.removeItem(STORAGE_KEY);
+        sessionStorage.removeItem(STORAGE_KEY);
+        return null;
+      }
+      return session;
     } catch {
       return null;
+    }
+  }
+
+  private isPersistedInLocalStorage(): boolean {
+    try {
+      return localStorage.getItem(STORAGE_KEY) !== null;
+    } catch {
+      return true;
+    }
+  }
+
+  private isTokenExpired(token: string): boolean {
+    const parts = token.split('.');
+    if (parts.length !== 3) return false;
+    try {
+      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+      const payload = JSON.parse(atob(padded)) as { exp?: unknown };
+      return typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now();
+    } catch {
+      return false;
     }
   }
 }

@@ -63,4 +63,12 @@ export class AdminEventsService {
         ),
       );
   }
+
+  hardDeleteEvent(eventId: UUID): Observable<void> {
+    return this.http.delete<void>(`${this.api}/admin/${eventId}`).pipe(
+      tap(() =>
+        this.eventState.update((events) => events.filter((event) => event.id !== eventId)),
+      ),
+    );
+  }
 }

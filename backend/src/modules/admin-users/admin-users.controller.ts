@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import type { UserSummaryDto } from '../auth/auth.service.js';
@@ -36,5 +36,14 @@ export class AdminUsersController {
     @Body() dto: UpdateAdminUserDto,
   ): Promise<{ success: boolean; data: AdminUserDetailDto }> {
     return { success: true, data: await this.adminUsersService.update(user, id, dto) };
+  }
+
+  @Delete(':id')
+  async hardDelete(
+    @CurrentUser() user: UserSummaryDto,
+    @Param('id') id: string,
+  ): Promise<{ success: boolean; message: string }> {
+    await this.adminUsersService.hardDelete(user, id);
+    return { success: true, message: 'User permanently deleted' };
   }
 }

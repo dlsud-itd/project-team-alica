@@ -9,6 +9,8 @@ import { AdminEvent, ReviewDecision } from '../../../core/admin/admin.models';
 import { ApprovalStatus } from '../../../core/organizer/organizer.models';
 
 export type ApprovalTab = ApprovalStatus | 'All';
+export type EventSortField = 'name' | 'organizer' | 'starts_at' | 'registrations' | 'submitted_at' | 'approval';
+export type SortDir = 'asc' | 'desc';
 
 @Component({
   imports: [DatePipe, ReactiveFormsModule, RouterLink],
@@ -41,6 +43,8 @@ export class AdminDashboard {
   readonly events = this.adminEvents.events;
   readonly eventsLoaded = this.adminEvents.eventsLoaded;
   readonly activeTab = signal<ApprovalTab>('Pending');
+  readonly sortField = signal<EventSortField>('submitted_at');
+  readonly sortDir = signal<SortDir>('desc');
   readonly searchControl = new FormControl('', { nonNullable: true });
   private readonly searchText = toSignal(this.searchControl.valueChanges, { initialValue: '' });
   readonly notice = signal('');
@@ -63,17 +67,46 @@ export class AdminDashboard {
   readonly filteredEvents = computed(() => {
     const tab = this.activeTab();
     const query = this.searchText().trim().toLocaleLowerCase();
+    const field = this.sortField();
+    const dir = this.sortDir() === 'asc' ? 1 : -1;
 
-    return this.events().filter((event) => {
-      const matchesTab = tab === 'All' || event.approval_status === tab;
-      const matchesQuery =
-        !query ||
-        [event.name, event.venue, event.organizer_name, event.organizer_email].some((field) =>
-          field.toLocaleLowerCase().includes(query),
-        );
-      return matchesTab && matchesQuery;
-    });
+    return this.events()
+      .filter((event) => {
+        const matchesTab = tab === 'All' || event.approval_status === tab;
+        const matchesQuery =
+          !query ||
+          [event.name, event.venue, event.organizer_name, event.organizer_email].some((f) =>
+            f.toLocaleLowerCase().includes(query),
+          );
+        return matchesTab && matchesQuery;
+      })
+      .sort((a, b) => {
+        switch (field) {
+          case 'name':
+            return a.name.localeCompare(b.name) * dir;
+          case 'organizer':
+            return a.organizer_name.localeCompare(b.organizer_name) * dir;
+          case 'starts_at':
+            return (new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime()) * dir;
+          case 'registrations':
+            return (a.registrations_count - b.registrations_count) * dir;
+          case 'submitted_at':
+            return (new Date(a.submitted_at).getTime() - new Date(b.submitted_at).getTime()) * dir;
+          case 'approval':
+            return a.approval_status.localeCompare(b.approval_status) * dir;
+        }
+      });
   });
+
+  setSortField(value: string): void {
+    const field = value as EventSortField;
+    this.sortField.set(field);
+    this.sortDir.set(field === 'submitted_at' || field === 'starts_at' || field === 'registrations' ? 'desc' : 'asc');
+  }
+
+  toggleSortDir(): void {
+    this.sortDir.set(this.sortDir() === 'asc' ? 'desc' : 'asc');
+  }
 
   // Review dialog state
   readonly reviewingEvent = signal<AdminEvent | null>(null);
@@ -121,5 +154,39 @@ export class AdminDashboard {
           this.reviewError.set(err.error?.message ?? 'Could not save the review. Please try again.');
         },
       });
+  }
+
+  // Hard delete dialog state
+  readonly deletingEvent = signal<AdminEvent | null>(null);
+  readonly deleting = signal(false);
+  readonly deleteError = signal('');
+
+  openDeleteConfirm(event: AdminEvent): void {
+    this.deletingEvent.set(event);
+    this.deleteError.set('');
+  }
+
+  closeDeleteConfirm(): void {
+    this.deletingEvent.set(null);
+    this.deleteError.set('');
+  }
+
+  confirmHardDelete(): void {
+    const event = this.deletingEvent();
+    if (!event) return;
+
+    this.deleting.set(true);
+    this.deleteError.set('');
+    this.adminEvents.hardDeleteEvent(event.id).subscribe({
+      next: () => {
+        this.deleting.set(false);
+        this.notice.set(`"${event.name}" was permanently deleted.`);
+        this.closeDeleteConfirm();
+      },
+      error: (err: HttpErrorResponse) => {
+        this.deleting.set(false);
+        this.deleteError.set(err.error?.message ?? 'Could not delete this event. Please try again.');
+      },
+    });
   }
 }

@@ -79,20 +79,6 @@ export class Login implements OnInit {
     this.showPassword = !this.showPassword;
   }
 
-  fillDemo(role: 'attendee' | 'organizer' | 'staff' | 'admin'): void {
-    const creds = {
-      attendee: { email: 'amc.umandal@gmail.com', pass: 'SecurePassword123!' },
-      organizer: { email: 'organizer@alica.ph', pass: 'SecurePassword123!' },
-      staff: { email: 'staff@checkpoint.ph', pass: 'SecurePassword123!' },
-      admin: { email: 'admin@dlsud.edu.ph', pass: 'SecurePassword123!' },
-    }[role];
-
-    this.loginForm.patchValue({
-      email: creds.email,
-      password: creds.pass,
-    });
-  }
-
   onSubmit(): void {
     if (this.loginForm.invalid) {
       this.loginForm.markAllAsTouched();

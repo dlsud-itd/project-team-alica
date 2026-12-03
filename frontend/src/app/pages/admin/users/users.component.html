@@ -74,14 +74,39 @@
             </button>
           }
         </div>
-        <label class="search-box">
-          <span class="search-icon" aria-hidden="true">⌕</span>
-          <span class="sr-only">Search by name, email, student ID, or affiliation</span>
-          <input type="search" [formControl]="searchControl" placeholder="Search name, email, or student ID" />
-          @if (searchControl.value) {
-            <button type="button" aria-label="Clear search" (click)="searchControl.setValue('')">×</button>
-          }
-        </label>
+        <div class="toolbar-controls">
+          <div class="sort-control">
+            <label for="user-sort-select">Sort by</label>
+            <select
+              id="user-sort-select"
+              [value]="sortField()"
+              (change)="setSortField($any($event.target).value)"
+            >
+              <option value="createdAt">Joined date</option>
+              <option value="fullName">Name</option>
+              <option value="studentId">Student ID</option>
+              <option value="organizedEventsCount">Events organized</option>
+              <option value="staffedEventsCount">Events staffed</option>
+              <option value="ticketsCount">Tickets</option>
+            </select>
+            <button
+              type="button"
+              class="sort-dir-btn"
+              (click)="toggleSortDir()"
+              [attr.aria-label]="sortDir() === 'asc' ? 'Sort ascending' : 'Sort descending'"
+            >
+              {{ sortDir() === 'asc' ? '↑ Asc' : '↓ Desc' }}
+            </button>
+          </div>
+          <label class="search-box">
+            <span class="search-icon" aria-hidden="true">⌕</span>
+            <span class="sr-only">Search by name, email, student ID, or affiliation</span>
+            <input type="search" [formControl]="searchControl" placeholder="Search name, email, or student ID" />
+            @if (searchControl.value) {
+              <button type="button" aria-label="Clear search" (click)="searchControl.setValue('')">×</button>
+            }
+          </label>
+        </div>
       </div>
 
       @if (pagedUsers().length) {

@@ -49,4 +49,10 @@ export class AdminUsersService {
         tap((updated) => this.usersState.update((users) => users.map((u) => (u.id === id ? { ...u, ...updated } : u)))),
       );
   }
+
+  hardDelete(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.api}/${id}`).pipe(
+      tap(() => this.usersState.update((users) => users.filter((u) => u.id !== id))),
+    );
+  }
 }

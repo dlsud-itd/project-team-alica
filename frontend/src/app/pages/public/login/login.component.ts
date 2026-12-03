@@ -134,10 +134,6 @@ export class Login implements OnInit {
     });
   }
 
-  signInWithGoogle(): void {
-    console.log('Google Sign-In initiated');
-  }
-
   openForgotPasswordModal(): void {
     const prefillEmail = String(this.loginForm.get('email')?.value ?? '').trim();
     this.showForgotModal = true;

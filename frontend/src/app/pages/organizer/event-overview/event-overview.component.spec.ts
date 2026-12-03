@@ -26,7 +26,6 @@ const MOCK_EVENT: OrganizerEvent = {
   allow_walk_ins: true,
   require_student_id: true,
   approval_status: 'Approved',
-  review_notes: null,
   reviewed_at: null,
   submitted_at: '2026-10-01T00:00:00.000Z',
   is_private: false,

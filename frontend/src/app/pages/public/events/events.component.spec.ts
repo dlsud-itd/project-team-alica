@@ -64,16 +64,18 @@ describe('Events Component', () => {
   let fixture: ComponentFixture<Events>;
   let authService: AuthService;
   let httpMock: HttpTestingController;
+  let originalLocalStorage: PropertyDescriptor | undefined;
 
   beforeEach(async () => {
+    originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
     let store: Record<string, string> = {};
     const storageMock = {
       getItem: (k: string) => store[k] ?? null,
       setItem: (k: string, v: string) => { store[k] = v; },
       removeItem: (k: string) => { delete store[k]; },
       clear: () => { store = {}; },
-      length: 0,
-      key: () => null,
+      get length() { return Object.keys(store).length; },
+      key: (i: number) => Object.keys(store)[i] ?? null,
     };
     try {
       Object.defineProperty(globalThis, 'localStorage', {
@@ -112,6 +114,9 @@ describe('Events Component', () => {
     try {
       authService?.logout(null);
       globalThis.localStorage?.clear();
+      if (originalLocalStorage) {
+        Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+      }
     } catch {
       // ignore
     }
@@ -333,5 +338,86 @@ describe('Events Component', () => {
     component.goToPage(2);
     component.resetFilters();
     expect(component.currentPage()).toBe(1);
+  });
+
+  it('should reset MY_EVENTS category filter back to ALL on logout', () => {
+    authService.setSession(
+      { id: 'usr-1', email: 'u@example.com', fullName: 'User', role: 'USER' },
+      'tok',
+    );
+    component.setCategory('MY_EVENTS');
+    fixture.detectChanges();
+    expect(component.selectedCategory()).toBe('MY_EVENTS');
+
+    authService.logout(null);
+    fixture.detectChanges();
+    expect(component.selectedCategory()).toBe('ALL');
+  });
+
+  it('shows a retryable error state when loading events fails with no cache', async () => {
+    localStorage.clear();
+    component.events.set([]);
+    component.loadEventsWithCache();
+    fixture.detectChanges();
+    expect(component.loading()).toBe(true);
+
+    httpMock
+      .expectOne((req) => req.url.endsWith('/events'))
+      .flush({ message: 'Internal server error' }, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(component.loading()).toBe(false);
+    expect(component.loadError()).toContain('Unable to load events');
+    expect(compiled.querySelector('.error-state')?.textContent).toContain('Could not load events');
+
+    (compiled.querySelector('.error-state .btn-reset-filters') as HTMLButtonElement).click();
+    httpMock
+      .expectOne((req) => req.url.endsWith('/events'))
+      .flush({ success: true, data: API_EVENTS });
+    fixture.detectChanges();
+
+    expect(component.loadError()).toBe('');
+    expect(component.events()).toEqual(API_EVENTS);
+  });
+
+  it('should sort events by date, title, and spots remaining', () => {
+    component.events.set([
+      apiEvent({ id: 'evt-b', title: 'Beta Summit', category: 'Conference', dateLabel: 'Dec 20, 2026', spotsTotal: 100, spotsTaken: 80 }),
+      apiEvent({ id: 'evt-a', title: 'Alpha Expo', category: 'Expo', dateLabel: 'Dec 10, 2026', spotsTotal: 50, spotsTaken: 10 }),
+      apiEvent({ id: 'evt-c', title: 'Gamma Lab', category: 'Workshop', dateLabel: 'Dec 30, 2026', spotsTotal: 200, spotsTaken: 50 }),
+    ]);
+
+    expect(component.filteredEvents().map((e) => e.id)).toEqual(['evt-a', 'evt-b', 'evt-c']);
+
+    component.setSortBy('date-desc');
+    expect(component.filteredEvents().map((e) => e.id)).toEqual(['evt-c', 'evt-b', 'evt-a']);
+
+    component.setSortBy('title-asc');
+    expect(component.filteredEvents().map((e) => e.id)).toEqual(['evt-a', 'evt-b', 'evt-c']);
+
+    component.setSortBy('title-desc');
+    expect(component.filteredEvents().map((e) => e.id)).toEqual(['evt-c', 'evt-b', 'evt-a']);
+
+    component.setSortBy('spots-desc');
+    expect(component.filteredEvents().map((e) => e.id)).toEqual(['evt-c', 'evt-a', 'evt-b']);
+  });
+
+  it('filters out ended events from localStorage cache before the API responds', () => {
+    const pastIso = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const futureIso = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    localStorage.setItem(
+      'checkpoint_events_cache',
+      JSON.stringify([
+        apiEvent({ id: 'evt-past', title: 'Ended Event', category: 'Conference', endDateIso: pastIso }),
+        apiEvent({ id: 'evt-future', title: 'Upcoming Event', category: 'Conference', endDateIso: futureIso }),
+      ]),
+    );
+    localStorage.setItem('checkpoint_events_cache_time', Date.now().toString());
+
+    component.loadEventsWithCache();
+
+    expect(component.events().map((e) => e.id)).toEqual(['evt-future']);
+    httpMock.expectOne((req) => req.url.endsWith('/events')).flush({ success: true, data: API_EVENTS });
   });
 });

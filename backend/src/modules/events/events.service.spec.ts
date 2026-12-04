@@ -88,6 +88,7 @@ describe('EventsService', () => {
         findMany: vi.fn().mockResolvedValue([]),
         findFirst: vi.fn(),
         update: vi.fn(),
+        create: vi.fn(),
       },
       user: {
         findMany: vi.fn().mockResolvedValue([]),
@@ -242,6 +243,7 @@ describe('EventsService', () => {
         ),
       ).rejects.toBeInstanceOf(ForbiddenException);
       expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(invitationMailer.sendInvitation).not.toHaveBeenCalled();
     });
 
     it('reports invalid rows and duplicate emails without creating them', async () => {
@@ -254,7 +256,7 @@ describe('EventsService', () => {
           'Existing,Guest,existing@example.org',
         ].join('\n'),
       );
-      prisma.user.findMany.mockResolvedValue([
+      prisma.ticket.findMany.mockResolvedValue([
         { email: 'existing@example.org' },
       ]);
 
@@ -274,12 +276,64 @@ describe('EventsService', () => {
           expect.objectContaining({ row: 4, reason: 'invalid_email' }),
           expect.objectContaining({
             row: 5,
-            reason: 'email_already_registered',
+            reason: 'email_already_registered_for_event',
           }),
         ]),
       );
       expect(result).not.toHaveProperty('credentials');
       expect(prisma.user.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('adds existing registered users to event attendees and sends their QR invitation email', async () => {
+      const file = Buffer.from(
+        [
+          'First Name,Last Name,Email',
+          'Maria,Santos,maria@example.org',
+        ].join('\n'),
+      );
+      prisma.user.findMany.mockResolvedValue([
+        {
+          id: 'usr-maria',
+          email: 'maria@example.org',
+          fullName: 'Maria Santos',
+          studentId: '202300255',
+          contactNumber: '09171234567',
+          affiliation: 'DLSUD',
+        },
+      ]);
+      prisma.ticket.create.mockResolvedValue({
+        id: 'tkt-maria',
+        ticketCode: 'CHK-MARIA-1234',
+        qrPayload: 'CHK-MARIA-1234',
+      });
+
+      const result = await service.importGuestUsers(ORGANIZER, 'evt-1', {
+        originalname: 'guests.csv',
+        buffer: file,
+      });
+
+      expect(result.summary.created).toBe(1);
+      expect(result.summary.skipped).toBe(0);
+      expect(result.summary.emailFailures).toBe(0);
+      expect(result.created[0].emailStatus).toBe('SENT');
+      expect(prisma.ticket.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            event: { connect: { id: 'evt-1' } },
+            user: { connect: { id: 'usr-maria' } },
+            email: 'maria@example.org',
+          }),
+        }),
+      );
+      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(invitationMailer.assertConfigured).toHaveBeenCalledOnce();
+      expect(invitationMailer.sendInvitation).toHaveBeenCalledWith({
+        eventTitle: 'Tech Summit',
+        email: 'maria@example.org',
+        fullName: 'Maria Santos',
+        ticketCode: 'CHK-MARIA-1234',
+        qrPayload: 'CHK-MARIA-1234',
+      });
     });
 
     it('skips guests when the event is at capacity', async () => {
@@ -449,12 +503,6 @@ describe('EventsService', () => {
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
 
-    it('requires a reason when rejecting', async () => {
-      await expect(
-        service.review(ADMIN, 'evt-1', { decision: 'REJECTED', notes: ' ' }),
-      ).rejects.toBeInstanceOf(BadRequestException);
-    });
-
     it('records the decision and reviewer', async () => {
       prisma.event.findFirst.mockResolvedValue(dbEvent());
       prisma.event.update.mockImplementation(({ data }) =>
@@ -489,8 +537,38 @@ describe('EventsService', () => {
 
     const { data } = prisma.event.update.mock.calls[0][0];
     expect(data.approvalStatus).toBe(EventApprovalStatus.PENDING);
-    expect(data.reviewNotes).toBeNull();
     expect(res.approval_status).toBe('Pending');
+  });
+
+  it('explicitly resubmits a rejected event and rejects resubmitting non-rejected events', async () => {
+    prisma.event.findFirst.mockResolvedValueOnce(
+      dbEvent({ approvalStatus: EventApprovalStatus.REJECTED }),
+    );
+    prisma.event.update.mockImplementationOnce(({ data }) =>
+      Promise.resolve(dbEvent({ approvalStatus: data.approvalStatus })),
+    );
+
+    const res = await service.resubmit(ORGANIZER, 'evt-1');
+    const { data } = prisma.event.update.mock.calls[0][0];
+    expect(data.approvalStatus).toBe(EventApprovalStatus.PENDING);
+    expect(res.approval_status).toBe('Pending');
+
+    prisma.event.findFirst.mockResolvedValueOnce(
+      dbEvent({ approvalStatus: EventApprovalStatus.APPROVED }),
+    );
+    await expect(service.resubmit(ORGANIZER, 'evt-1')).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('prevents archiving a rejected event', async () => {
+    prisma.event.findFirst.mockResolvedValue(
+      dbEvent({ approvalStatus: EventApprovalStatus.REJECTED }),
+    );
+
+    await expect(service.setArchived(ORGANIZER, 'evt-1', true)).rejects.toThrow(
+      BadRequestException,
+    );
   });
 
   it('updates category, banner image, and schedule', async () => {
@@ -531,12 +609,66 @@ describe('EventsService', () => {
     expect(res.schedule).toEqual(scheduleData);
   });
 
-  it('only lists approved events publicly', async () => {
+  it('updates speakers and preserves explicitly cleared empty schedule/speakers arrays', async () => {
+    const speakersData = [
+      {
+        id: 'spk-custom-1',
+        name: 'Dr. Maria Santos',
+        role: 'AI Lead',
+        company: 'TechLab',
+        topic: 'Agentic Systems',
+      },
+    ];
+    prisma.event.findFirst.mockResolvedValue(
+      dbEvent({ slug: 'devcon-manila-2026', schedule: [], speakers: [] }),
+    );
+    prisma.event.update.mockImplementation(({ data }) =>
+      Promise.resolve(
+        dbEvent({
+          slug: 'devcon-manila-2026',
+          schedule: data.schedule,
+          speakers: data.speakers,
+        }),
+      ),
+    );
+
+    const updated = await service.update(ORGANIZER, 'evt-1', {
+      schedule: [],
+      speakers: speakersData,
+    });
+    expect(updated.schedule).toEqual([]);
+    expect(updated.speakers).toEqual(speakersData);
+
+    prisma.event.findFirst.mockResolvedValue({
+      ...dbEvent({
+        id: 'evt-devcon-manila-2026',
+        slug: 'devcon-manila-2026',
+        approvalStatus: EventApprovalStatus.APPROVED,
+        schedule: [],
+        speakers: [],
+      }),
+      organizer: { id: 'usr-org', fullName: 'Campus Organizer', affiliation: 'Council' },
+      staff: [],
+      tickets: [],
+      checkpoints: [],
+    });
+
+    const details = await service.findOne('devcon-manila-2026');
+    expect(details.schedule).toEqual([]);
+    expect(details.speakers).toEqual([]);
+  });
+
+  it('only lists approved, unarchived, and non-ended events publicly', async () => {
     prisma.event.findMany.mockResolvedValue([]);
     await service.findAll();
-    expect(prisma.event.findMany.mock.calls[0][0].where.approvalStatus).toBe(
-      EventApprovalStatus.APPROVED,
-    );
+    expect(prisma.event.findMany.mock.calls[0][0].where).toMatchObject({
+      isActive: true,
+      archivedAt: null,
+      deletedAt: null,
+      approvalStatus: EventApprovalStatus.APPROVED,
+      isPrivate: false,
+      endDate: { gte: expect.any(Date) },
+    });
   });
 
   describe('cancelRegistrant and restoreRegistrant', () => {
@@ -870,6 +1002,16 @@ describe('EventsService', () => {
             type: 'BOOTH',
             allowMultipleScans: true,
             requireMainEntry: false,
+            parentId: null,
+          },
+          {
+            id: 'chk-sub-1',
+            name: 'AWS Demo Pod',
+            location: 'Booth A-1',
+            type: 'BOOTH',
+            allowMultipleScans: true,
+            requireMainEntry: false,
+            parentId: 'chk-booth-1',
           },
         ],
       });
@@ -879,6 +1021,8 @@ describe('EventsService', () => {
       expect(res.durationLabel).toBe('3 Days');
       expect(res.checkpointMode).toBe('Multi-stop Checks');
       expect(res.spotsTotal).toBe(500);
+      expect(res.checkpoints[1].parentId).toBeNull();
+      expect(res.checkpoints[2].parentId).toBe('chk-booth-1');
       expect(res.schedule).toHaveLength(4);
       expect(res.schedule[0].title).toBe('Opening Plenary');
       expect(res.speakers).toHaveLength(3);
@@ -912,8 +1056,8 @@ describe('EventsService', () => {
       const res = await service.create(dynamicOrganizer, {
         name: 'Hackathon 2026',
         venue: 'Gym',
-        starts_at: '2026-12-01T08:00:00Z',
-        ends_at: '2026-12-01T17:00:00Z',
+        starts_at: '2099-12-01T08:00:00Z',
+        ends_at: '2099-12-01T17:00:00Z',
         capacity: 100,
         organizerEmails: ['co1@example.com'],
       });

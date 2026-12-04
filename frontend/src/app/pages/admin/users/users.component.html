@@ -1,0 +1,207 @@
+<div class="dashboard-shell">
+  <main class="dashboard">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">ADMIN CONSOLE</p>
+        <h1>Users</h1>
+        <p class="subtitle">Everyone with a Checkpoint account and what they organize, staff, or attend.</p>
+      </div>
+    </header>
+
+    @if (error()) {
+      <div class="notice notice-error" role="alert">
+        <span>{{ error() }}</span>
+        <button type="button" class="button button-secondary" (click)="load()">Retry</button>
+      </div>
+    }
+
+    <section class="summary-grid" aria-label="User summary">
+      <article class="summary-card">
+        <div class="summary-topline">
+          <span>TOTAL USERS</span>
+          <span class="summary-icon events-icon" aria-hidden="true">◎</span>
+        </div>
+        <strong class="summary-value">{{ counts().All }}</strong>
+        <small>{{ counts().Admins }} with admin access</small>
+      </article>
+      <article class="summary-card">
+        <div class="summary-topline">
+          <span>ORGANIZERS</span>
+          <span class="summary-icon upcoming-icon" aria-hidden="true">✎</span>
+        </div>
+        <strong class="summary-value">{{ counts().Organizers }}</strong>
+        <small>Own or co-organize an event</small>
+      </article>
+      <article class="summary-card">
+        <div class="summary-topline">
+          <span>STAFF</span>
+          <span class="summary-icon registration-icon" aria-hidden="true">⌖</span>
+        </div>
+        <strong class="summary-value">{{ counts().Staff }}</strong>
+        <small>Assigned to scan at an event</small>
+      </article>
+      <article class="summary-card">
+        <div class="summary-topline">
+          <span>FACE ID</span>
+          <span class="summary-icon seats-icon" aria-hidden="true">☺</span>
+        </div>
+        <strong class="summary-value">{{ faceRegisteredCount() }}</strong>
+        <small>Registered for face check-in</small>
+      </article>
+    </section>
+
+    <section class="events-section">
+      <div class="section-heading">
+        <div>
+          <h2>All users</h2>
+          <p>Open a user to see their events and tickets, or manage their access.</p>
+        </div>
+        <span class="event-count">{{ filteredUsers().length }} of {{ counts().All }} users</span>
+      </div>
+
+      <div class="toolbar">
+        <div class="tabs" role="tablist" aria-label="Filter users">
+          @for (tab of tabs; track tab) {
+            <button
+              type="button"
+              role="tab"
+              class="tab"
+              [class.tab-active]="activeTab() === tab"
+              [attr.aria-selected]="activeTab() === tab"
+              (click)="activeTab.set(tab)"
+            >
+              {{ tab }} <span class="tab-count">{{ counts()[tab] }}</span>
+            </button>
+          }
+        </div>
+        <div class="toolbar-controls">
+          <div class="sort-control">
+            <label for="user-sort-select">Sort by</label>
+            <select
+              id="user-sort-select"
+              [value]="sortField()"
+              (change)="setSortField($any($event.target).value)"
+            >
+              <option value="createdAt">Joined date</option>
+              <option value="fullName">Name</option>
+              <option value="studentId">Student ID</option>
+              <option value="organizedEventsCount">Events organized</option>
+              <option value="staffedEventsCount">Events staffed</option>
+              <option value="ticketsCount">Tickets</option>
+            </select>
+            <button
+              type="button"
+              class="sort-dir-btn"
+              (click)="toggleSortDir()"
+              [attr.aria-label]="sortDir() === 'asc' ? 'Sort ascending' : 'Sort descending'"
+            >
+              {{ sortDir() === 'asc' ? '↑ Asc' : '↓ Desc' }}
+            </button>
+          </div>
+          <label class="search-box">
+            <span class="search-icon" aria-hidden="true">⌕</span>
+            <span class="sr-only">Search by name, email, student ID, or affiliation</span>
+            <input type="search" [formControl]="searchControl" placeholder="Search name, email, or student ID" />
+            @if (searchControl.value) {
+              <button type="button" aria-label="Clear search" (click)="searchControl.setValue('')">×</button>
+            }
+          </label>
+        </div>
+      </div>
+
+      @if (pagedUsers().length) {
+        <div class="event-table-wrap">
+          <table class="event-table">
+            <thead>
+              <tr>
+                <th scope="col">USER</th>
+                <th scope="col">STUDENT ID</th>
+                <th scope="col">ACCESS</th>
+                <th scope="col">ORGANIZES</th>
+                <th scope="col">STAFFS</th>
+                <th scope="col">TICKETS</th>
+                <th scope="col">JOINED</th>
+                <th scope="col"><span class="sr-only">ACTIONS</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (user of pagedUsers(); track user.id) {
+                <tr>
+                  <td>
+                    <div class="event-name-cell">
+                      <span class="event-avatar" aria-hidden="true">{{ user.fullName.slice(0, 1) }}</span>
+                      <span class="event-name-copy">
+                        <strong>{{ user.fullName }}</strong>
+                        <small>{{ user.email }}</small>
+                      </span>
+                    </div>
+                  </td>
+                  <td>{{ user.studentId || '—' }}</td>
+                  <td>
+                    <div class="badge-row">
+                      @if (user.isAdmin) {
+                        <span class="access access-admin">Admin</span>
+                      }
+                      @if (!user.isActive) {
+                        <span class="access access-inactive">Inactive</span>
+                      }
+                      @if (user.mustChangePassword) {
+                        <span class="access access-reset" title="Has a temporary password and must set a new one at next sign-in">Must change password</span>
+                      }
+                      @if (user.isActive && !user.isAdmin && !user.mustChangePassword) {
+                        <span class="access">Standard</span>
+                      }
+                    </div>
+                  </td>
+                  <td>{{ user.organizedEventsCount }}</td>
+                  <td>{{ user.staffedEventsCount }}</td>
+                  <td>{{ user.ticketsCount }}</td>
+                  <td>{{ user.createdAt | date: 'MMM d, y' }}</td>
+                  <td class="actions-cell">
+                    <a class="button button-secondary" [routerLink]="['/admin/users', user.id]">
+                      Inspect <span aria-hidden="true">→</span>
+                    </a>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <footer class="pagination-footer">
+          <span class="pagination-meta">
+            Showing <strong>{{ (currentPage() - 1) * pageSize + 1 }}</strong> to <strong>{{ rangeEnd() }}</strong> of
+            <strong>{{ filteredUsers().length }}</strong> users
+          </span>
+          <div class="pagination-controls">
+            <button
+              type="button"
+              class="btn-page"
+              [disabled]="currentPage() === 1"
+              (click)="currentPage.set(currentPage() - 1)"
+            >
+              Previous
+            </button>
+            <span class="page-indicator">Page {{ currentPage() }} of {{ totalPages() }}</span>
+            <button
+              type="button"
+              class="btn-page"
+              [disabled]="currentPage() === totalPages()"
+              (click)="currentPage.set(currentPage() + 1)"
+            >
+              Next
+            </button>
+          </div>
+        </footer>
+      } @else {
+        <div class="empty-state">
+          <span aria-hidden="true">⌕</span>
+          <h3>{{ loaded() ? 'No matching users' : 'Loading users…' }}</h3>
+          @if (loaded()) {
+            <p>Try a different search or filter.</p>
+          }
+        </div>
+      }
+    </section>
+  </main>
+</div>

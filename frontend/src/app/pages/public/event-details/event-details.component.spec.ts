@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -5,6 +6,7 @@ import { provideRouter, ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
 import { EventDetailsComponent, EventDetail } from './event-details.component';
 import { AuthService } from '../../../core/auth/auth.service';
+import { CertificateService } from '../../../core/certificates/certificate.service';
 import { environment } from '../../../../environments/environment';
 
 const mockEvent: EventDetail = {
@@ -14,6 +16,7 @@ const mockEvent: EventDetail = {
   description: 'The largest developer conference connecting tech innovators.',
   category: 'CONFERENCE',
   categoryLabel: 'Conference',
+  tags: ['Keynote', 'Cloud'],
   dateLabel: 'Sep 24, 2026',
   timeLabel: '09:00 AM - 06:00 PM',
   venue: 'SMX Convention Center, Mall of Asia',
@@ -69,6 +72,7 @@ describe('EventDetailsComponent', () => {
   let fixture: ComponentFixture<EventDetailsComponent>;
   let httpTesting: HttpTestingController;
   let authServiceSpy: any;
+  let certificateServiceSpy: any;
 
   beforeEach(async () => {
     authServiceSpy = {
@@ -76,6 +80,51 @@ describe('EventDetailsComponent', () => {
       isAuthenticated: () => false,
       getProfiles: () => of([]),
       saveProfile: () => of({ id: 'p1', profileName: 'Test', fullName: 'Test', studentId: '123' }),
+    };
+    certificateServiceSpy = {
+      getMyCertificateForEvent: () =>
+        of({
+          state: 'IN_PROGRESS',
+          eventId: 'evt-devcon-manila-2026',
+          eventName: 'DevCon Manila 2026',
+          templateActive: true,
+          certification: {
+            requiredVisitedCount: 1,
+            requiredTotalCount: 2,
+            requiredPercent: 50,
+            hasRequiredBooths: true,
+            eligible: false,
+          },
+          certificate: null,
+          message: 'Complete all required certification booths.',
+        }),
+      retryMyCertificateForEvent: () =>
+        of({
+          state: 'READY',
+          eventId: 'evt-devcon-manila-2026',
+          eventName: 'DevCon Manila 2026',
+          templateActive: true,
+          certification: {
+            requiredVisitedCount: 2,
+            requiredTotalCount: 2,
+            requiredPercent: 100,
+            hasRequiredBooths: true,
+            eligible: true,
+          },
+          certificate: {
+            id: 'cert-1',
+            certificateCode: 'CERT-2026-ABC123',
+            eventId: 'evt-devcon-manila-2026',
+            eventName: 'DevCon Manila 2026',
+            eventDateText: 'Sep 24, 2026',
+            attendeeName: 'Alex Martin',
+            issuedAt: '2026-09-24T12:00:00Z',
+            verificationUrl: 'http://localhost:4200/certificates/verify/CERT-2026-ABC123',
+          },
+          message: 'Your certificate is ready.',
+        }),
+      downloadCertificatePdf: () =>
+        of(new Blob(['%PDF-1.4'], { type: 'application/pdf' })),
     };
 
     await TestBed.configureTestingModule({
@@ -96,6 +145,7 @@ describe('EventDetailsComponent', () => {
           },
         },
         { provide: AuthService, useValue: authServiceSpy },
+        { provide: CertificateService, useValue: certificateServiceSpy },
       ],
     }).compileComponents();
 
@@ -254,7 +304,136 @@ describe('EventDetailsComponent', () => {
     expect(passportSection?.textContent).toContain('DIGITAL STAMP CARD');
     expect(passportSection?.textContent).toContain('50%');
     expect(passportSection?.textContent).toContain('2 of 4 booths visited');
-    expect(passportSection?.querySelector('.stamp-grid')).toBeNull();
+    // Registered attendees immediately see the full booth sections without ?passport=true
+    expect(passportSection?.querySelector('.stamp-grid')).toBeTruthy();
+    expect(passportSection?.textContent).toContain('Booth 1');
+    expect(passportSection?.textContent).toContain('Booth 2');
+  });
+
+  it('shows all configured event booths separated into Required and Optional immediately after RSVP', () => {
+    authServiceSpy.user = () => ({ id: 'user-123', email: 'attendee@test.com', fullName: 'Alex Martin', role: 'USER' });
+    authServiceSpy.isAuthenticated = () => true;
+
+    const eventWithBooths: EventDetail = {
+      ...mockEvent,
+      checkpoints: [
+        {
+          id: 'gate-1',
+          name: 'Main Gate',
+          location: 'Lobby',
+          type: 'MAIN_ENTRY',
+          parentId: null,
+          allowMultipleScans: false,
+          requireMainEntry: false,
+          requiredForCertification: false,
+        },
+        {
+          id: 'b-req',
+          name: 'AI Lab Booth',
+          location: 'Hall B',
+          type: 'BOOTH',
+          parentId: null,
+          allowMultipleScans: true,
+          requireMainEntry: false,
+          requiredForCertification: true,
+        },
+        {
+          id: 'b-opt',
+          name: 'Photo Wall',
+          location: 'Hall C',
+          type: 'BOOTH',
+          parentId: null,
+          allowMultipleScans: true,
+          requireMainEntry: false,
+          requiredForCertification: false,
+        },
+      ],
+    };
+
+    fixture.detectChanges();
+    httpTesting.expectOne(`${environment.apiUrl}/events/devcon-manila-2026`).flush({ success: true, data: eventWithBooths });
+    httpTesting.expectOne(`${environment.apiUrl}/registrations/event/evt-devcon-manila-2026/progress`).flush({
+      success: true,
+      data: {
+        ticketCode: 'CHK-2026-9812A',
+        eventId: 'evt-devcon-manila-2026',
+        eventName: 'DevCon Manila 2026',
+        visitedCount: 0,
+        totalCount: 2,
+        percent: 0,
+        completed: false,
+        certification: {
+          requiredVisitedCount: 0,
+          requiredTotalCount: 1,
+          requiredPercent: 0,
+          hasRequiredBooths: true,
+          eligible: false,
+        },
+        stamps: [],
+      },
+    });
+
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const reqSection = el.querySelector('.passport-group--required');
+    const optSection = el.querySelector('.passport-group--optional');
+    expect(reqSection?.textContent).toContain('AI Lab Booth');
+    expect(reqSection?.textContent).toContain('Hall B');
+    expect(reqSection?.textContent).toContain('Pending');
+    expect(optSection?.textContent).toContain('Photo Wall');
+    expect(optSection?.textContent).toContain('Hall C');
+    // Main entry gate must not appear as a passport booth
+    expect(el.querySelector('#event_passport_section')?.textContent).not.toContain('Main Gate');
+  });
+
+  it('shows clean empty state when an event has no configured booths, and error state on failure', () => {
+    authServiceSpy.user = () => ({ id: 'user-123', email: 'attendee@test.com', fullName: 'Alex Martin', role: 'USER' });
+    authServiceSpy.isAuthenticated = () => true;
+
+    fixture.detectChanges();
+    httpTesting.expectOne(`${environment.apiUrl}/events/devcon-manila-2026`).flush({
+      success: true,
+      data: { ...mockEvent, checkpoints: [] },
+    });
+    httpTesting.expectOne(`${environment.apiUrl}/registrations/event/evt-devcon-manila-2026/progress`).flush({
+      success: true,
+      data: {
+        ticketCode: 'CHK-2026-9812A',
+        eventId: 'evt-devcon-manila-2026',
+        eventName: 'DevCon Manila 2026',
+        visitedCount: 0,
+        totalCount: 0,
+        percent: 0,
+        completed: false,
+        certification: {
+          requiredVisitedCount: 0,
+          requiredTotalCount: 0,
+          requiredPercent: 100,
+          hasRequiredBooths: false,
+          eligible: true,
+        },
+        stamps: [],
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('#event_passport_section')?.textContent).toContain(
+      'No booths or activity stations have been added to this event yet.',
+    );
+
+    // Trigger reload and simulate API error
+    component.loadUserProgress('evt-devcon-manila-2026');
+    fixture.detectChanges();
+    httpTesting
+      .expectOne(`${environment.apiUrl}/registrations/event/evt-devcon-manila-2026/progress`)
+      .flush('Server error', { status: 500, statusText: 'Internal Server Error' });
+    fixture.detectChanges();
+
+    expect(el.querySelector('#event_passport_section')?.textContent).toContain(
+      'Unable to load booth progress right now.',
+    );
   });
 
   it('renders Event Passport section when showPassport input is true', () => {
@@ -317,5 +496,134 @@ describe('EventDetailsComponent', () => {
 
     component.openRsvpModal();
     expect(component.isRsvpOpen()).toBe(false);
+  });
+
+  it('renders event tags in the About section and omits separator when speaker company is blank', () => {
+    fixture.detectChanges();
+
+    httpTesting
+      .expectOne(`${environment.apiUrl}/events/devcon-manila-2026`)
+      .flush({
+        success: true,
+        data: {
+          ...mockEvent,
+          speakers: [{ id: 'spk-solo', name: 'Solo Speaker', role: 'Organizer', company: '' }],
+          checkpoints: [
+            {
+              id: 'chk-b1',
+              name: 'Cloud Expo Booth',
+              location: 'Hall A',
+              type: 'BOOTH',
+              allowMultipleScans: true,
+              requireMainEntry: true,
+              parentId: null,
+            },
+            {
+              id: 'chk-b2',
+              name: 'Demo Pod',
+              location: 'Pod 1',
+              type: 'BOOTH',
+              allowMultipleScans: true,
+              requireMainEntry: true,
+              parentId: 'chk-b1',
+            },
+          ],
+        },
+      });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const tags = Array.from(el.querySelectorAll('.detail-tag-chip')).map((t) => t.textContent?.trim());
+    expect(tags).toEqual(['#Keynote', '#Cloud']);
+    expect(el.querySelector('.speaker-role')?.textContent?.trim()).toBe('Organizer');
+    expect(el.textContent).toContain('Cloud Expo Booth');
+    expect(el.textContent).toContain('Demo Pod');
+    expect(el.textContent).toContain('Requires gate entry');
+  });
+
+  it('opens the certificate viewer on the event page from the celebration dialog and replays after IN_PROGRESS', async () => {
+    const key = 'celebrated-cert-evt-devcon-manila-2026';
+    localStorage.setItem(key, '1');
+
+    authServiceSpy.user = () => ({
+      id: 'user-123',
+      email: 'attendee@test.com',
+      fullName: 'Alex Martin',
+      role: 'USER',
+    });
+    authServiceSpy.isAuthenticated = () => true;
+
+    fixture.detectChanges();
+
+    httpTesting
+      .expectOne(`${environment.apiUrl}/events/devcon-manila-2026`)
+      .flush({ success: true, data: mockEvent });
+    httpTesting
+      .expectOne(`${environment.apiUrl}/registrations/event/evt-devcon-manila-2026/progress`)
+      .flush({
+        success: true,
+        data: {
+          ticketCode: 'CHK-2026-9812A',
+          eventId: 'evt-devcon-manila-2026',
+          eventName: 'DevCon Manila 2026',
+          visitedCount: 1,
+          totalCount: 2,
+          percent: 50,
+          completed: false,
+          stamps: [],
+        },
+      });
+    fixture.detectChanges();
+
+    // IN_PROGRESS clears the celebration flag so it replays once re-earned
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(component.celebration()).toBe(false);
+
+    // Re-earning the certificate opens the celebration dialog
+    component.retryCertificate();
+    fixture.detectChanges();
+    expect(component.celebration()).toBe(true);
+    expect(localStorage.getItem(key)).toBe('1');
+
+    const el = fixture.nativeElement as HTMLElement;
+    const passportEl = el.querySelector('#event_passport_section') as HTMLElement | null;
+    expect(passportEl).toBeTruthy();
+    const scrollSpy = vi.fn();
+    if (passportEl) {
+      passportEl.scrollIntoView = scrollSpy;
+    }
+
+    const viewBtn = el.querySelector<HTMLButtonElement>('app-celebration-dialog .btn-primary');
+    expect(viewBtn?.textContent?.trim()).toBe('View my certificate');
+    viewBtn?.click();
+    fixture.detectChanges();
+
+    expect(component.celebration()).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    fixture.detectChanges();
+
+    expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+    expect(el.querySelector('.cert-modal-backdrop')).toBeTruthy();
+    expect(el.querySelector('#cert-viewer-title')?.textContent).toContain('DevCon Manila 2026');
+    localStorage.removeItem(key);
+  });
+
+  it('links "View in My Tickets" to /hub after RSVP confirmation', () => {
+    fixture.detectChanges();
+    httpTesting
+      .expectOne(`${environment.apiUrl}/events/devcon-manila-2026`)
+      .flush({ success: true, data: mockEvent });
+
+    component.openRsvpModal();
+    component.rsvpSuccess.set({
+      ticketCode: 'CHK-2026-NEW',
+      attendeeName: 'Alex Martin',
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const ticketsLink = el.querySelector<HTMLAnchorElement>('.rsvp-success-view .success-actions a');
+    expect(ticketsLink?.textContent).toContain('View in My Tickets');
+    expect(ticketsLink?.getAttribute('href')).toBe('/hub');
   });
 });

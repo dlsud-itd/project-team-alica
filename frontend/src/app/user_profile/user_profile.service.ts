@@ -30,5 +30,14 @@ export class UserProfileService {
     }
     return of(profile);
   }
+    /** Saves the signed-in user's avatar on the server. Pass null to remove it. */
+  saveAvatar(avatarUrl: string | null): Observable<string | null> {
+    return this.httpClient
+      .patch<ApiResponse<{ avatarUrl: string | null }>>(
+        `${environment.apiUrl}/auth/me/avatar`,
+        { avatarUrl },
+      )
+      .pipe(map((response) => response.data.avatarUrl));
+  }
 
 }

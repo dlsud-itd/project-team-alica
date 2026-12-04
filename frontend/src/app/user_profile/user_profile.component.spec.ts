@@ -1,6 +1,7 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, ParamMap, Router, convertToParamMap } from '@angular/router';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { UserProfileComponent } from './user_profile.component';
 import { UserProfileService } from './user_profile.service';
 import { AuthService } from '../core/auth/auth.service';
@@ -18,6 +19,7 @@ describe('UserProfileComponent', () => {
   let mockUserProfileService: {
     getProfile: ReturnType<typeof vi.fn>;
     saveProfile: ReturnType<typeof vi.fn>;
+    saveAvatar: ReturnType<typeof vi.fn>;
   };
   let mockTicketQr: { render: ReturnType<typeof vi.fn> };
   let routeParams: BehaviorSubject<ParamMap>;
@@ -25,6 +27,7 @@ describe('UserProfileComponent', () => {
     navigate: ReturnType<typeof vi.fn>;
   };
   let mockAuthService: {
+    user: ReturnType<typeof vi.fn>;
     changePassword: ReturnType<typeof vi.fn>;
     logout: ReturnType<typeof vi.fn>;
   };
@@ -58,6 +61,7 @@ describe('UserProfileComponent', () => {
     mockUserProfileService = {
       getProfile: vi.fn().mockReturnValue(of(mockProfile)),
       saveProfile: vi.fn().mockReturnValue(of(mockProfile)),
+      saveAvatar: vi.fn().mockReturnValue(of('data:image/jpeg;base64,savedAvatar')),
     };
     mockTicketQr = {
       render: vi.fn().mockReturnValue(of('data:image/png;base64,mockQrCode')),
@@ -67,6 +71,12 @@ describe('UserProfileComponent', () => {
       navigate: vi.fn().mockReturnValue(Promise.resolve(true)),
     };
     mockAuthService = {
+      user: vi.fn().mockReturnValue({
+        id: 'user-1',
+        email: mockProfile.email,
+        fullName: mockProfile.fullName,
+        role: 'ATTENDEE',
+      }),
       changePassword: vi.fn().mockReturnValue(of({
         id: 'user-1',
         email: mockProfile.email,
@@ -328,6 +338,59 @@ describe('UserProfileComponent', () => {
       expect(component.passwordSuccess).toBe('Password updated successfully!');
     });
 
+    it('should reject a new password that matches the current one', () => {
+      fixture.detectChanges();
+      component.openChangePassword();
+
+      component.currentPassword = 'samepassword123';
+      component.newPassword = 'samepassword123';
+      component.confirmPassword = 'samepassword123';
+      component.submitChangePassword();
+
+      expect(component.passwordError).toBe(
+        'New password must be different from your current password.',
+      );
+      expect(mockAuthService.changePassword).not.toHaveBeenCalled();
+    });
+
+    it('should ignore a second submit while a request is in flight', () => {
+      const pending = new Subject();
+      mockAuthService.changePassword.mockReturnValueOnce(pending);
+      fixture.detectChanges();
+      component.openChangePassword();
+
+      component.currentPassword = 'oldpassword123';
+      component.newPassword = 'newpassword123';
+      component.confirmPassword = 'newpassword123';
+      component.submitChangePassword();
+      component.submitChangePassword();
+
+      expect(mockAuthService.changePassword).toHaveBeenCalledTimes(1);
+      expect(component.isChangingPassword).toBe(true);
+    });
+
+    it('should re-enable the form after a failed request', () => {
+      mockAuthService.changePassword.mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 400,
+              error: { message: 'Current password is incorrect' },
+            }),
+        ),
+      );
+      fixture.detectChanges();
+      component.openChangePassword();
+
+      component.currentPassword = 'wrongpassword';
+      component.newPassword = 'newpassword123';
+      component.confirmPassword = 'newpassword123';
+      component.submitChangePassword();
+
+      expect(component.passwordError).toBe('Current password is incorrect');
+      expect(component.isChangingPassword).toBe(false);
+    });
+
     it('should clear the authenticated session and navigate home on signOut', () => {
       component.signOut();
 
@@ -428,6 +491,34 @@ describe('UserProfileComponent', () => {
       component.ngOnDestroy();
 
       expect(mockFaceIdService.stopCamera).toHaveBeenCalled();
+    });
+  });
+
+  describe('Profile Photo Management', () => {
+    it('saves a resized avatar preview via UserProfileService and updates userProfile', () => {
+      fixture.detectChanges();
+      component.openAvatarModal();
+      expect(component.isAvatarModalOpen).toBe(true);
+
+      component.avatarPreviewUrl = 'data:image/jpeg;base64,preview';
+      component.saveAvatar();
+
+      expect(mockUserProfileService.saveAvatar).toHaveBeenCalledWith(
+        'data:image/jpeg;base64,preview',
+      );
+      expect(component.userProfile?.avatarUrl).toBe('data:image/jpeg;base64,savedAvatar');
+      expect(component.isAvatarModalOpen).toBe(false);
+    });
+
+    it('removes the avatar when removeAvatar is called', () => {
+      mockUserProfileService.saveAvatar.mockReturnValueOnce(of(null));
+      fixture.detectChanges();
+      component.openAvatarModal();
+      component.removeAvatar();
+
+      expect(mockUserProfileService.saveAvatar).toHaveBeenCalledWith(null);
+      expect(component.userProfile?.avatarUrl).toBeUndefined();
+      expect(component.isAvatarModalOpen).toBe(false);
     });
   });
 });

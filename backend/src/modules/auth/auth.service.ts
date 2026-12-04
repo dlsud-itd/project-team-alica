@@ -1,14 +1,18 @@
 import {
   Injectable,
+  Optional,
   UnauthorizedException,
   ConflictException,
   BadRequestException,
+  ServiceUnavailableException,
   Logger,
 } from '@nestjs/common';
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { MailService } from '../mail/mail.service.js';
 
 export class LoginDto {
   email!: string;
@@ -27,6 +31,31 @@ export class ChangePasswordDto {
   currentPassword!: string;
   newPassword!: string;
 }
+
+export class ForgotPasswordDto {
+  email!: string;
+}
+
+export class ForgotPasswordResponseDto {
+  sent!: boolean;
+  resetToken!: string;
+  expiresInMinutes!: number;
+}
+
+export class ResetPasswordDto {
+  email!: string;
+  code!: string;
+  resetToken!: string;
+  newPassword!: string;
+}
+
+export class UpdateAvatarDto {
+  /** A small image data URL (png/jpeg/webp), or null to remove the avatar. */
+  avatarUrl?: string | null;
+}
+
+const AVATAR_DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+const MAX_AVATAR_LENGTH = 300_000; // ~225 KB of image data as base64 text
 
 export interface SavedProfileDto {
   id: string;
@@ -55,6 +84,7 @@ export interface UserSummaryDto {
   role: UserRole;
   studentId?: string | null;
   affiliation?: string | null;
+  avatarUrl?: string | null;
   mustChangePassword?: boolean;
 }
 
@@ -69,7 +99,10 @@ export class AuthService {
   private readonly jwtSecret =
     process.env.JWT_SECRET || 'checkpoint-secret-key-2026';
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly mailService?: MailService,
+  ) {}
 
   async login(dto: LoginDto): Promise<AuthResponseDto> {
     if (!dto.email || !dto.password) {
@@ -87,6 +120,7 @@ export class AuthService {
         role: true,
         studentId: true,
         affiliation: true,
+        avatarUrl: true,
         isActive: true,
         mustChangePassword: true,
       },
@@ -111,6 +145,7 @@ export class AuthService {
         role: user.role,
         studentId: user.studentId,
         affiliation: user.affiliation,
+        avatarUrl: user.avatarUrl,
         mustChangePassword: user.mustChangePassword,
       },
       token,
@@ -156,6 +191,24 @@ export class AuthService {
       },
     });
 
+    if (this.mailService?.sendWelcomeEmail) {
+      try {
+        const mailResult = await this.mailService.sendWelcomeEmail(
+          user.email,
+          user.fullName,
+        );
+        if (!mailResult.success) {
+          this.logger.warn(
+            `Failed to send welcome email to ${user.email}: ${mailResult.error ?? 'Unknown error'}`,
+          );
+        }
+      } catch (err) {
+        this.logger.warn(
+          `Failed to send welcome email to ${user.email}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+
     const token = this.generateToken(user.id, user.email, user.role);
 
     return {
@@ -193,6 +246,7 @@ export class AuthService {
           role: true,
           studentId: true,
           affiliation: true,
+          avatarUrl: true,
           isActive: true,
           mustChangePassword: true,
         },
@@ -209,6 +263,7 @@ export class AuthService {
         role: user.role,
         studentId: user.studentId,
         affiliation: user.affiliation,
+        avatarUrl: user.avatarUrl,
         mustChangePassword: user.mustChangePassword,
       };
     } catch {
@@ -216,6 +271,34 @@ export class AuthService {
         'Invalid or expired authentication token',
       );
     }
+  }
+
+    async updateAvatar(
+    user: UserSummaryDto,
+    dto: UpdateAvatarDto,
+  ): Promise<{ avatarUrl: string | null }> {
+    if (dto.avatarUrl === undefined) {
+      throw new BadRequestException(
+        'avatarUrl is required (send null to remove the avatar)',
+      );
+    }
+
+    const avatarUrl = dto.avatarUrl;
+    if (avatarUrl !== null) {
+      if (typeof avatarUrl !== 'string' || avatarUrl.length > MAX_AVATAR_LENGTH) {
+        throw new BadRequestException('Avatar image is too large');
+      }
+      if (!AVATAR_DATA_URL.test(avatarUrl)) {
+        throw new BadRequestException('Avatar must be a PNG, JPEG, or WebP image');
+      }
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: user.id },
+      data: { avatarUrl },
+      select: { avatarUrl: true },
+    });
+    return { avatarUrl: updated.avatarUrl };
   }
 
   async changePassword(
@@ -243,6 +326,7 @@ export class AuthService {
         role: true,
         studentId: true,
         affiliation: true,
+        avatarUrl: true,
         isActive: true,
       },
     });
@@ -340,6 +424,169 @@ export class AuthService {
     await this.prisma.savedProfile.deleteMany({
       where: { id: profileId, userId: user.id },
     });
+  }
+
+  async forgotPassword(
+    dto: ForgotPasswordDto,
+  ): Promise<ForgotPasswordResponseDto> {
+    const normalizedEmail = dto.email?.trim().toLowerCase();
+    if (!normalizedEmail) {
+      throw new BadRequestException('Email address is required');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { email: normalizedEmail },
+    });
+
+    if (!user || user.deletedAt || !user.isActive) {
+      return {
+        sent: true,
+        resetToken: jwt.sign(
+          {
+            sub: 'none',
+            email: normalizedEmail,
+            purpose: 'password-reset',
+          },
+          this.jwtSecret,
+          { expiresIn: '15m' },
+        ),
+        expiresInMinutes: 15,
+      };
+    }
+
+    const code = String(randomInt(100000, 1000000));
+    const codeDigest = this.hashPasswordResetCode(user.id, code);
+    const resetToken = jwt.sign(
+      {
+        sub: user.id,
+        email: user.email.toLowerCase(),
+        pwVer: user.passwordHash.slice(-12),
+        codeDigest,
+        purpose: 'password-reset',
+      },
+      this.jwtSecret,
+      { expiresIn: '15m' },
+    );
+
+    if (this.mailService) {
+      const mailResult = await this.mailService.sendPasswordResetCode(
+        user.email,
+        user.fullName,
+        code,
+      );
+      if (!mailResult.success) {
+        this.logger.error(
+          `Failed to send password reset code to ${user.email}: ${mailResult.error ?? 'Unknown error'}`,
+        );
+        throw new ServiceUnavailableException(
+          'Unable to send password reset email right now. Please try again later.',
+        );
+      }
+    }
+
+    return {
+      sent: true,
+      resetToken,
+      expiresInMinutes: 15,
+    };
+  }
+
+  async resetPassword(dto: ResetPasswordDto): Promise<void> {
+    const normalizedEmail = dto.email?.trim().toLowerCase();
+    const code = dto.code?.trim();
+    const resetToken = dto.resetToken?.trim();
+
+    if (!normalizedEmail || !code || !resetToken || !dto.newPassword) {
+      throw new BadRequestException(
+        'Email, verification code, reset token, and new password are required',
+      );
+    }
+
+    if (dto.newPassword.length < 8) {
+      throw new BadRequestException(
+        'Password must be at least 8 characters',
+      );
+    }
+
+    let decoded: {
+      sub?: string;
+      email?: string;
+      pwVer?: string;
+      codeDigest?: string;
+      purpose?: string;
+    };
+    try {
+      decoded = jwt.verify(resetToken, this.jwtSecret) as typeof decoded;
+    } catch {
+      throw new BadRequestException(
+        'Invalid or expired reset session. Please request a new code.',
+      );
+    }
+
+    if (
+      decoded.purpose !== 'password-reset' ||
+      decoded.email !== normalizedEmail ||
+      typeof decoded.sub !== 'string' ||
+      decoded.sub === 'none' ||
+      typeof decoded.codeDigest !== 'string' ||
+      typeof decoded.pwVer !== 'string'
+    ) {
+      throw new BadRequestException('Invalid or expired reset code');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: decoded.sub },
+    });
+
+    if (
+      !user ||
+      user.deletedAt ||
+      !user.isActive ||
+      user.email.toLowerCase() !== normalizedEmail
+    ) {
+      throw new BadRequestException('Invalid or expired reset code');
+    }
+
+    if (user.passwordHash.slice(-12) !== decoded.pwVer) {
+      throw new BadRequestException(
+        'This reset code has already been used. Please request a new code.',
+      );
+    }
+
+    const expectedDigest = this.hashPasswordResetCode(user.id, code);
+    const expectedBuf = Buffer.from(expectedDigest, 'hex');
+    const actualBuf = Buffer.from(decoded.codeDigest, 'hex');
+    if (
+      expectedBuf.length !== actualBuf.length ||
+      !timingSafeEqual(expectedBuf, actualBuf)
+    ) {
+      throw new BadRequestException('Invalid or expired reset code');
+    }
+
+    const isSamePassword = await bcrypt.compare(
+      dto.newPassword,
+      user.passwordHash,
+    );
+    if (isSamePassword) {
+      throw new BadRequestException(
+        'New password must be different from your current password',
+      );
+    }
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, 10);
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash,
+        mustChangePassword: false,
+      },
+    });
+  }
+
+  private hashPasswordResetCode(userId: string, code: string): string {
+    return createHmac('sha256', this.jwtSecret)
+      .update(`${userId}:${code}`)
+      .digest('hex');
   }
 
   private generateToken(userId: string, email: string, role: string): string {

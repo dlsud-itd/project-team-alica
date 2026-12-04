@@ -725,42 +725,124 @@
 /* Face ID Modal Styling */
 .face-id-dialog {
   max-width: 460px;
-}
+  border-radius: 1rem;
+  box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
 
-.face-modal-body {
-  padding: 1.25rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 0.85rem;
-}
+  .modal-header {
+    padding: 1.25rem 1.35rem 0.95rem;
+    border-bottom: 1px solid #f1f5f9;
+  }
 
-.face-prompt-graphic {
-  width: 80px;
-  height: 80px;
-  border-radius: 50%;
-  background: #ecfdf5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-top: 0.25rem;
-  border: 1px solid #a7f3d0;
-}
+  .modal-heading {
+    font-size: 1.125rem;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.01em;
+  }
 
-.face-prompt-text {
-  font-size: 1.05rem;
-  font-weight: 600;
-  color: #0f172a;
-  margin: 0;
-}
+  .modal-description {
+    font-size: 0.8125rem;
+    color: #64748b;
+  }
 
-.face-prompt-privacy {
-  font-size: 0.8rem;
-  color: #64748b;
-  line-height: 1.45;
-  margin: 0;
-  max-width: 360px;
+  .modal-close-button {
+    padding: 0.35rem;
+    border-radius: 0.4rem;
+    color: #94a3b8;
+    transition: all 0.15s ease;
+
+    &:hover {
+      color: #0f172a;
+      background: #f1f5f9;
+    }
+  }
+
+  .face-modal-body {
+    padding: 1.75rem 1.5rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.9rem;
+  }
+
+  .face-prompt-graphic {
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    background: #ecfdf5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid #a7f3d0;
+    box-shadow: 0 4px 12px rgba(15, 110, 86, 0.08);
+    margin-bottom: 0.25rem;
+
+    svg {
+      width: 44px;
+      height: 44px;
+    }
+  }
+
+  .face-prompt-text {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0;
+  }
+
+  .face-prompt-privacy {
+    font-size: 0.84rem;
+    color: #64748b;
+    line-height: 1.5;
+    margin: 0;
+    max-width: 380px;
+  }
+
+  .modal-footer-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1rem 1.35rem 1.25rem;
+    background: #f8fafc;
+    border-top: 1px solid #f1f5f9;
+    margin-top: 0;
+
+    .action-button {
+      padding: 0.65rem 1.25rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      border-radius: 0.5rem;
+      min-width: 100px;
+      transition: all 0.15s ease;
+
+      &.secondary-button {
+        background: #ffffff;
+        color: #334155;
+        border: 1px solid #cbd5e1;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+
+        &:hover {
+          background: #f1f5f9;
+          border-color: #94a3b8;
+          color: #0f172a;
+        }
+      }
+
+      &.primary-button {
+        background: #0f6e56;
+        color: #ffffff;
+        border: 1px solid #0f6e56;
+        box-shadow: 0 1px 3px rgba(15, 110, 86, 0.25);
+
+        &:hover {
+          background: #148367;
+          border-color: #148367;
+        }
+      }
+    }
+  }
 }
 
 /* Camera Live View & Oval Face Guide */
@@ -854,4 +936,155 @@
   font-weight: 700;
   color: #065f46;
   margin: 0;
+}
+
+.cert-panel {
+  margin-top: 1.25rem;
+}
+
+.cert-badges {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.cert-badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 8px 16px 8px 8px;
+  border: 1px solid #d1fae5;
+  border-radius: 999px;
+  background: #f0fdf4;
+  color: #0f172a;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+.cert-badge:hover {
+  box-shadow: 0 2px 8px rgba(15, 110, 86, 0.18);
+  transform: translateY(-1px);
+}
+.cert-badge:focus-visible {
+  outline: 2px solid #0f6e56;
+  outline-offset: 2px;
+}
+
+.cert-badge-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #0f6e56;
+  color: #fde68a;
+}
+.cert-badge-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.cert-badge-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cert-badge-name {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 700;
+}
+.cert-badge-date {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.cert-empty {
+  padding: 8px 0;
+}
+.cert-empty-title {
+  margin: 0 0 2px;
+  font-weight: 700;
+  color: #0f172a;
+}
+.cert-muted {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+}
+.cert-error {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: #b91c1c;
+}
+.cert-link {
+  border: 0;
+  background: none;
+  color: #0f6e56;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.cert-dialog-body {
+  padding: 8px 1.15rem;
+}
+.cert-dialog .modal-footer-actions {
+  padding: 0.75rem 1.15rem 1.15rem;
+}
+.cert-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.04em;
+}
+
+/* Profile Photo popup */
+.avatar-dialog {
+  max-width: 400px;
+}
+
+.avatar-preview-frame {
+  width: 160px;
+  height: 160px;
+  margin: 0 auto;
+  border-radius: 50%;
+  border: 3px solid #e2e8f0;
+  background: #064e3b;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.avatar-preview-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar-preview-initials {
+  font-size: 3rem;
+  font-weight: 700;
+}
+
+.avatar-preview-caption {
+  margin: 0.25rem 0 0;
+  text-align: center;
+  font-size: 0.82rem;
+  color: #64748b;
+}
+
+.avatar-actions {
+  flex-wrap: wrap;
+  justify-content: center;
 }

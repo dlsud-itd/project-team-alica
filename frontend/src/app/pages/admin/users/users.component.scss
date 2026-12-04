@@ -1,0 +1,38 @@
+.badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.access {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.access-admin {
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.access-inactive {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.access-reset {
+  color: #a16207;
+  font-weight: 600;
+}
+
+// Keep names readable on narrow screens; the table wrapper scrolls sideways instead.
+.event-name-cell {
+  min-width: 220px;
+}
+
+a.button {
+  text-decoration: none;
+}

@@ -53,7 +53,7 @@
           class="btn-import"
           type="button"
           [disabled]="previewLoading() || importLoading()"
-          (click)="guestFileInput.click()"
+          (click)="openImportModal()"
         >
           <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -248,18 +248,30 @@
   }
 </main>
 
-<!-- 1. COLUMN MAPPING MODAL -->
+<!-- 1. BULK IMPORT WIZARD MODAL -->
 @if (mappingModalOpen()) {
-  <div class="dialog-backdrop" (click)="cancelMapping()" tabindex="-1">
-    <section class="modal-card mapping-modal" role="dialog" aria-modal="true" aria-labelledby="modal-map-title" (click)="$event.stopPropagation()">
+  <div class="dialog-backdrop" (click)="closeImportModal()" tabindex="-1">
+    <section class="modal-card mapping-modal wizard-modal" role="dialog" aria-modal="true" aria-labelledby="modal-import-title" (click)="$event.stopPropagation()">
+      <!-- Modal Header -->
       <header class="modal-header">
-        <div>
-          <h2 id="modal-map-title">Import Attendees — Map Columns</h2>
-          <p class="modal-subtitle">
-            {{ pendingFile()?.name }} · {{ totalFileRows() }} data rows detected. Match your spreadsheet columns below.
-          </p>
+        <div class="modal-title-group">
+          <div class="title-with-icon">
+            <span class="modal-icon-badge">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="8" y1="13" x2="16" y2="13"></line>
+                <line x1="8" y1="17" x2="16" y2="17"></line>
+                <polyline points="10 9 9 9 8 9"></polyline>
+              </svg>
+            </span>
+            <div>
+              <h2 id="modal-import-title">Bulk Import Students</h2>
+              <p class="modal-subtitle">{{ event()?.name ?? 'Event Attendees' }}</p>
+            </div>
+          </div>
         </div>
-        <button type="button" class="btn-close" (click)="cancelMapping()" aria-label="Close dialog">
+        <button type="button" class="btn-close" (click)="closeImportModal()" aria-label="Close dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -267,167 +279,320 @@
         </button>
       </header>
 
-      <div class="modal-body">
-        <!-- Header Option -->
-        <div class="options-bar">
-          <label class="checkbox-label">
-            <input
-              type="checkbox"
-              [checked]="hasHeaders()"
-              (change)="hasHeaders.set(!hasHeaders())"
-            />
-            <span>First row contains column headers</span>
-          </label>
+      <!-- 4-Step Stepper Header -->
+      <nav class="import-stepper" aria-label="Import Progress">
+        <div class="step-item" [class.completed]="importStep() > 1" [class.active]="importStep() === 1" (click)="importStep() > 1 ? importStep.set(1) : null">
+          <div class="step-circle">
+            @if (importStep() > 1) {
+              <svg viewBox="0 0 20 20" fill="currentColor" width="13" height="13">
+                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
+              </svg>
+            } @else {
+              1
+            }
+          </div>
+          <span class="step-label">Upload CSV</span>
         </div>
 
-        <!-- Name Format Selector -->
-        <div class="form-section">
-          <span class="section-label">Attendee Name Format</span>
-          <div class="radio-pill-group">
-            <button
-              type="button"
-              class="radio-pill"
-              [class.active]="nameMode() === 'single'"
-              (click)="nameMode.set('single')"
-            >
-              Full Name (1 Column)
-            </button>
-            <button
-              type="button"
-              class="radio-pill"
-              [class.active]="nameMode() === 'split'"
-              (click)="nameMode.set('split')"
-            >
-              First &amp; Last Name (2 Columns)
-            </button>
+        <div class="step-divider" [class.active]="importStep() > 1"></div>
+
+        <div class="step-item" [class.completed]="importStep() > 2" [class.active]="importStep() === 2" (click)="canGoToStep(2) ? importStep.set(2) : null">
+          <div class="step-circle">
+            @if (importStep() > 2) {
+              <svg viewBox="0 0 20 20" fill="currentColor" width="13" height="13">
+                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
+              </svg>
+            } @else {
+              2
+            }
           </div>
+          <span class="step-label">Map Columns</span>
         </div>
 
-        <!-- Column Selectors Grid -->
-        <div class="fields-grid">
-          @if (nameMode() === 'single') {
-            <div class="field-item">
-              <label for="col-fullname">Full Name Column *</label>
-              <select
-                id="col-fullname"
-                [ngModel]="selectedFullNameCol()"
-                (ngModelChange)="selectedFullNameCol.set($event)"
-              >
-                <option value="" disabled>Select column</option>
-                @for (h of detectedHeaders(); track h) {
-                  <option [value]="h">{{ h }}</option>
-                }
-              </select>
-            </div>
-          } @else {
-            <div class="field-item">
-              <label for="col-firstname">First Name Column *</label>
-              <select
-                id="col-firstname"
-                [ngModel]="selectedFirstNameCol()"
-                (ngModelChange)="selectedFirstNameCol.set($event)"
-              >
-                <option value="" disabled>Select column</option>
-                @for (h of detectedHeaders(); track h) {
-                  <option [value]="h">{{ h }}</option>
-                }
-              </select>
-            </div>
-            <div class="field-item">
-              <label for="col-lastname">Last Name Column *</label>
-              <select
-                id="col-lastname"
-                [ngModel]="selectedLastNameCol()"
-                (ngModelChange)="selectedLastNameCol.set($event)"
-              >
-                <option value="" disabled>Select column</option>
-                @for (h of detectedHeaders(); track h) {
-                  <option [value]="h">{{ h }}</option>
-                }
-              </select>
-            </div>
-          }
+        <div class="step-divider" [class.active]="importStep() > 2"></div>
 
-          <div class="field-item">
-            <label for="col-email">Email Address Column *</label>
-            <select
-              id="col-email"
-              [ngModel]="selectedEmailCol()"
-              (ngModelChange)="selectedEmailCol.set($event)"
-            >
-              <option value="" disabled>Select column</option>
-              @for (h of detectedHeaders(); track h) {
-                <option [value]="h">{{ h }}</option>
-              }
-            </select>
+        <div class="step-item" [class.completed]="importStep() > 3" [class.active]="importStep() === 3" (click)="canGoToStep(3) ? importStep.set(3) : null">
+          <div class="step-circle">
+            @if (importStep() > 3) {
+              <svg viewBox="0 0 20 20" fill="currentColor" width="13" height="13">
+                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
+              </svg>
+            } @else {
+              3
+            }
           </div>
-
-          <div class="field-item">
-            <label for="col-student-id">Student / ID Number (Optional)</label>
-            <select
-              id="col-student-id"
-              [ngModel]="selectedStudentIdCol()"
-              (ngModelChange)="selectedStudentIdCol.set($event)"
-            >
-              <option value="">(None / Ignore)</option>
-              @for (h of detectedHeaders(); track h) {
-                <option [value]="h">{{ h }}</option>
-              }
-            </select>
-          </div>
-
-          <div class="field-item">
-            <label for="col-contact">Contact Number (Optional)</label>
-            <select
-              id="col-contact"
-              [ngModel]="selectedContactCol()"
-              (ngModelChange)="selectedContactCol.set($event)"
-            >
-              <option value="">(None / Ignore)</option>
-              @for (h of detectedHeaders(); track h) {
-                <option [value]="h">{{ h }}</option>
-              }
-            </select>
-          </div>
-
-          <div class="field-item">
-            <label for="col-affiliation">Affiliation / Organization (Optional)</label>
-            <select
-              id="col-affiliation"
-              [ngModel]="selectedAffiliationCol()"
-              (ngModelChange)="selectedAffiliationCol.set($event)"
-            >
-              <option value="">(None / Default: Guest / Imported Attendee)</option>
-              @for (h of detectedHeaders(); track h) {
-                <option [value]="h">{{ h }}</option>
-              }
-            </select>
-          </div>
+          <span class="step-label">Review &amp; Confirm</span>
         </div>
 
-        <!-- Live Preview Box -->
-        @if (previewRows().length) {
-          <div class="preview-box">
-            <span class="preview-box-label">Data Preview (First {{ previewRows().length }} Rows)</span>
-            <div class="preview-table-wrapper">
-              <table class="preview-table">
+        <div class="step-divider" [class.active]="importStep() > 3"></div>
+
+        <div class="step-item" [class.active]="importStep() === 4">
+          <div class="step-circle">4</div>
+          <span class="step-label">Summary</span>
+        </div>
+      </nav>
+
+      <div class="modal-body wizard-body">
+        <!-- STEP 1: UPLOAD CSV / CHANGE FILE -->
+        @if (importStep() === 1) {
+          <div class="upload-step-pane">
+            <div
+              class="drop-zone"
+              [class.dragging]="isDraggingFile()"
+              (dragover)="onDragOver($event)"
+              (dragleave)="onDragLeave($event)"
+              (drop)="onFileDrop($event)"
+            >
+              <div class="drop-zone-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="40" height="40" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+              </div>
+              <h4>Choose a spreadsheet or drag &amp; drop it here</h4>
+              <p class="drop-hint">Supports CSV or Excel (.xlsx) up to 5 MiB (maximum 1,000 rows)</p>
+              <div class="upload-actions">
+                <button type="button" class="btn-browse-files" (click)="stepFileInput.click()">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true">
+                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                  </svg>
+                  <span>Browse Files</span>
+                </button>
+                <input
+                  #stepFileInput
+                  type="file"
+                  accept=".csv,.xlsx,.xls"
+                  hidden
+                  (change)="onFileSelected($event)"
+                />
+                <button type="button" class="btn-download-template" (click)="downloadSampleTemplate()">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                  </svg>
+                  <span>Download Template</span>
+                </button>
+              </div>
+            </div>
+
+            @if (pendingFile()) {
+              <div class="current-file-badge">
+                <span>Selected: <strong>{{ pendingFile()?.name }}</strong> ({{ totalFileRows() }} rows detected)</span>
+                <button type="button" class="btn-link" (click)="importStep.set(2)">Continue to Map Columns &rarr;</button>
+              </div>
+            }
+          </div>
+        }
+
+        <!-- STEP 2: MAP COLUMNS (Reference UI) -->
+        @if (importStep() === 2) {
+          <div class="mapping-step-pane">
+            <!-- Header bar with title, tooltip and meta pill -->
+            <div class="map-columns-bar">
+              <div class="title-with-tooltip">
+                <h3 class="section-title">Map Columns</h3>
+                <span class="tooltip-badge" title="Match each column in your spreadsheet to an attendee field. Unused columns can be set to Skip / Ignore.">
+                  <svg viewBox="0 0 20 20" fill="currentColor" width="14" height="14">
+                    <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-8-3a1 1 0 00-.867.5 1 1 0 11-1.731-1A3 3 0 0113 8a3.001 3.001 0 01-2 2.83V11a1 1 0 11-2 0v-1a1 1 0 011-1 1 1 0 100-2zm0 8a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" />
+                  </svg>
+                </span>
+              </div>
+              <div class="file-meta-pill">
+                {{ pendingFile()?.name }} &bull; {{ totalFileRows() }} rows &bull; {{ detectedHeaders().length }} columns
+              </div>
+            </div>
+
+            <!-- Header row checkbox toggle -->
+            <div class="mapping-options-strip">
+              <label class="checkbox-label">
+                <input
+                  type="checkbox"
+                  [checked]="hasHeaders()"
+                  (change)="hasHeaders.set(!hasHeaders())"
+                />
+                <span>First row contains column headers</span>
+              </label>
+            </div>
+
+            <!-- Horizontal Scrollable Column Mapping Matrix -->
+            <div class="columns-matrix-scroll-wrapper">
+              <div class="columns-matrix-track">
+                @for (header of detectedHeaders(); track header) {
+                  <div
+                    class="column-card"
+                    [class.role-name]="getColumnRole(header) === 'firstName' || getColumnRole(header) === 'lastName' || getColumnRole(header) === 'fullName'"
+                    [class.role-email]="getColumnRole(header) === 'email'"
+                    [class.role-meta]="getColumnRole(header) === 'studentId' || getColumnRole(header) === 'contactNumber' || getColumnRole(header) === 'affiliation'"
+                    [class.role-skipped]="getColumnRole(header) === 'skip'"
+                  >
+                    <!-- Column Header Name from file -->
+                    <div class="col-card-header" [title]="header">
+                      <span class="header-text">{{ header }}</span>
+                    </div>
+
+                    <!-- Target Selection Dropdown -->
+                    <div class="col-card-select-wrap">
+                      <select
+                        class="col-select"
+                        [class.select-email]="getColumnRole(header) === 'email'"
+                        [class.select-name]="getColumnRole(header) === 'firstName' || getColumnRole(header) === 'lastName' || getColumnRole(header) === 'fullName'"
+                        [value]="getColumnRole(header)"
+                        (change)="onColumnRoleChange(header, $event)"
+                      >
+                        <option value="skip">(Skip / Ignore)</option>
+                        <option value="firstName">First Name *</option>
+                        <option value="lastName">Last Name *</option>
+                        <option value="fullName">Full Name *</option>
+                        <option value="email">Student Email *</option>
+                        <option value="studentId">Student ID</option>
+                        <option value="contactNumber">Contact Number</option>
+                        <option value="affiliation">Affiliation</option>
+                      </select>
+                    </div>
+
+                    <!-- Role Badge / Pill -->
+                    <div class="col-card-badge-wrap">
+                      @switch (getColumnRole(header)) {
+                        @case ('firstName') {
+                          <span class="col-pill pill-name">First Name</span>
+                        }
+                        @case ('lastName') {
+                          <span class="col-pill pill-name">Last Name</span>
+                        }
+                        @case ('fullName') {
+                          <span class="col-pill pill-name">Full Name</span>
+                        }
+                        @case ('email') {
+                          <span class="col-pill pill-email">Email Column</span>
+                        }
+                        @case ('studentId') {
+                          <span class="col-pill pill-attr">Student ID</span>
+                        }
+                        @case ('contactNumber') {
+                          <span class="col-pill pill-attr">Contact Number</span>
+                        }
+                        @case ('affiliation') {
+                          <span class="col-pill pill-attr">Affiliation</span>
+                        }
+                        @default {
+                          <span class="col-pill pill-skipped">Skipped</span>
+                        }
+                      }
+                    </div>
+
+                    <!-- Sample Data Values -->
+                    <div class="col-card-samples">
+                      @for (row of sampleRows(); track $index) {
+                        <div class="sample-cell" [title]="row[getColIndex(header)] || ''">
+                          {{ row[getColIndex(header)] || '—' }}
+                        </div>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+
+            <!-- Bottom Status & Validation Strip (from reference picture) -->
+            <div class="mapping-status-bar">
+              <div class="validation-indicators">
+                @if (selectedEmailCol()) {
+                  <span class="status-chip valid">
+                    <svg viewBox="0 0 20 20" fill="currentColor" width="14" height="14" class="chip-icon">
+                      <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+                    </svg>
+                    <strong>Email:</strong>&nbsp;{{ selectedEmailCol() }}
+                  </span>
+                } @else {
+                  <span class="status-chip invalid">
+                    <svg viewBox="0 0 20 20" fill="currentColor" width="14" height="14" class="chip-icon">
+                      <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
+                    </svg>
+                    <span>Email column required</span>
+                  </span>
+                }
+
+                @if (nameMappingSummary(); as nameSummary) {
+                  <span class="status-chip valid">
+                    <svg viewBox="0 0 20 20" fill="currentColor" width="14" height="14" class="chip-icon">
+                      <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+                    </svg>
+                    <strong>Name:</strong>&nbsp;{{ nameSummary }}
+                    <span class="tooltip-mini" title="Mapped as Full Name or First + Last Name">?</span>
+                  </span>
+                } @else {
+                  <span class="status-chip invalid">
+                    <svg viewBox="0 0 20 20" fill="currentColor" width="14" height="14" class="chip-icon">
+                      <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
+                    </svg>
+                    <span>Name column required</span>
+                  </span>
+                }
+              </div>
+
+              <div class="row-counter-text">
+                Showing first {{ sampleRows().length }} of {{ totalFileRows() }} rows
+              </div>
+            </div>
+          </div>
+        }
+
+        <!-- STEP 3: REVIEW & CONFIRM -->
+        @if (importStep() === 3) {
+          <div class="review-step-pane">
+            <div class="review-header-bar">
+              <div>
+                <h3 class="section-title">Review &amp; Confirm</h3>
+                <p class="section-desc">Verify mapped attendee records before proceeding with account invitation.</p>
+              </div>
+            </div>
+
+            <!-- Summary Chips -->
+            <div class="review-stats-chips">
+              <div class="stat-badge">
+                <span class="badge-label">Total to Import:</span>
+                <span class="badge-val">{{ totalFileRows() }} attendees</span>
+              </div>
+              <div class="stat-badge">
+                <span class="badge-label">Mapped Columns:</span>
+                <span class="badge-val">{{ mappedCount() }}</span>
+              </div>
+              <div class="stat-badge">
+                <span class="badge-label">Skipped Columns:</span>
+                <span class="badge-val">{{ skippedCount() }}</span>
+              </div>
+            </div>
+
+            <!-- Preview Table of Mapped Attendees -->
+            <div class="review-table-wrapper">
+              <table class="review-table">
                 <thead>
                   <tr>
                     <th>NAME</th>
                     <th>EMAIL</th>
-                    <th>ID NUMBER</th>
+                    <th>STUDENT ID</th>
                     <th>CONTACT</th>
                     <th>AFFILIATION</th>
+                    <th>STATUS</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (row of previewRows(); track $index) {
                     <tr>
-                      <td>{{ row.name }}</td>
+                      <td class="font-semibold">{{ row.name }}</td>
                       <td>{{ row.email }}</td>
                       <td>{{ row.studentId }}</td>
                       <td>{{ row.contact }}</td>
                       <td>{{ row.affiliation }}</td>
+                      <td>
+                        @if (row.isValid) {
+                          <span class="badge-status-ready">Ready</span>
+                        } @else {
+                          <span class="badge-status-issue" [title]="row.issues.join(', ')">Issues</span>
+                        }
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -436,132 +601,91 @@
           </div>
         }
 
-        <!-- Local testing credentials toggle -->
-        <div class="dev-options">
-          <label class="checkbox-label">
-            <input
-              type="checkbox"
-              [checked]="includeCredentials()"
-              (change)="includeCredentials.set(!includeCredentials())"
-            />
-            <span>Show temporary passwords after import (local dev testing only)</span>
-          </label>
-        </div>
-      </div>
-
-      <footer class="modal-footer">
-        <button type="button" class="btn-cancel" (click)="cancelMapping()" [disabled]="importLoading()">
-          Cancel
-        </button>
-        <button
-          type="button"
-          class="btn-submit"
-          [disabled]="!isMappingValid() || importLoading()"
-          (click)="executeImport()"
-        >
-          {{ importLoading() ? 'Importing Attendees…' : 'Confirm & Import (' + totalFileRows() + ')' }}
-        </button>
-      </footer>
-    </section>
-  </div>
-}
-
-<!-- 2. IMPORT SUMMARY MODAL -->
-@if (summaryModalOpen(); as result) {
-  <div class="dialog-backdrop" (click)="closeSummaryModal()" tabindex="-1">
-    <section class="modal-card summary-modal" role="dialog" aria-modal="true" aria-labelledby="modal-summary-title" (click)="$event.stopPropagation()">
-      <header class="modal-header">
-        <div>
-          <h2 id="modal-summary-title">Import Summary</h2>
-          <p class="modal-subtitle">Attendee account provisioning and invitation delivery results.</p>
-        </div>
-        <button type="button" class="btn-close" (click)="closeSummaryModal()" aria-label="Close dialog">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18" aria-hidden="true">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </header>
-
-      <div class="modal-body">
-        <!-- Results Metric Badges -->
-        @if (importResult(); as res) {
-          <div class="summary-metrics">
-            <div class="metric-card metric-success">
-              <span class="metric-val">{{ res.summary.created }}</span>
-              <span class="metric-lbl">Accounts Created &amp; Invited</span>
+        <!-- STEP 4: SUMMARY (Import Results) -->
+        @if (importStep() === 4 && importResult(); as res) {
+          <div class="summary-step-pane">
+            <div class="summary-header-bar">
+              <h3 class="section-title">Import Complete</h3>
+              <p class="section-desc">Attendee account provisioning and invitation delivery results.</p>
             </div>
-            <div class="metric-card metric-warning">
-              <span class="metric-val">{{ res.summary.skipped }}</span>
-              <span class="metric-lbl">Rows Skipped</span>
+
+            <!-- Results Metric Badges -->
+            <div class="summary-metrics">
+              <div class="metric-card metric-success">
+                <span class="metric-val">{{ res.summary.created }}</span>
+                <span class="metric-lbl">Accounts Created &amp; Invited</span>
+              </div>
+              <div class="metric-card metric-warning">
+                <span class="metric-val">{{ res.summary.skipped }}</span>
+                <span class="metric-lbl">Rows Skipped</span>
+              </div>
+              <div class="metric-card" [class.metric-danger]="res.summary.emailFailures > 0">
+                <span class="metric-val">{{ res.summary.emailFailures }}</span>
+                <span class="metric-lbl">Email Failures</span>
+              </div>
             </div>
-            <div class="metric-card" [class.metric-danger]="res.summary.emailFailures > 0">
-              <span class="metric-val">{{ res.summary.emailFailures }}</span>
-              <span class="metric-lbl">Email Failures</span>
-            </div>
+
+            <!-- Skipped Details -->
+            @if (res.skipped.length) {
+              <details class="skipped-details">
+                <summary>View details for {{ res.skipped.length }} skipped row(s)</summary>
+                <ul class="skipped-list">
+                  @for (row of res.skipped; track $index) {
+                    <li>
+                      Row {{ row.row }}{{ row.email ? ' (' + row.email + ')' : '' }}: <code>{{ row.reason }}</code>
+                    </li>
+                  }
+                </ul>
+              </details>
+            }
           </div>
-
-          <!-- Skipped Details -->
-          @if (res.skipped.length) {
-            <details class="skipped-details">
-              <summary>View details for {{ res.skipped.length }} skipped row(s)</summary>
-              <ul class="skipped-list">
-                @for (row of res.skipped; track $index) {
-                  <li>
-                    Row {{ row.row }}{{ row.email ? ' (' + row.email + ')' : '' }}: <code>{{ row.reason }}</code>
-                  </li>
-                }
-              </ul>
-            </details>
-          }
-
-          <!-- Temporary Credentials Box -->
-          @if (res.credentials?.length) {
-            <div class="credentials-box">
-              <div class="credentials-header">
-                <div>
-                  <h3>Temporary Credentials</h3>
-                  <p>Copy these now for local test accounts. They are not stored in plaintext.</p>
-                </div>
-                <button type="button" class="btn-copy-all" (click)="copyAllCredentials()">
-                  {{ credentialsCopied() ? 'Copied to Clipboard!' : 'Copy All' }}
-                </button>
-              </div>
-
-              <div class="credentials-scroll-area">
-                <table class="credentials-table">
-                  <thead>
-                    <tr>
-                      <th>EMAIL</th>
-                      <th>TEMPORARY PASSWORD</th>
-                      <th class="text-right">ACTION</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (c of res.credentials; track c.email) {
-                      <tr>
-                        <td>{{ c.email }}</td>
-                        <td><code>{{ c.temporaryPassword }}</code></td>
-                        <td class="text-right">
-                          <button type="button" class="btn-table-action" (click)="copySingleCredential(c)" title="Copy password">
-                            <svg class="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                            </svg>
-                          </button>
-                        </td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          }
         }
       </div>
 
+      <!-- Modal Footer Buttons (Contextual by Step) -->
       <footer class="modal-footer">
-        <button type="button" class="btn-submit" (click)="closeSummaryModal()">Done</button>
+        @if (importStep() === 1) {
+          <button type="button" class="btn-cancel" (click)="closeImportModal()">
+            Cancel
+          </button>
+          @if (pendingFile()) {
+            <button type="button" class="btn-submit" (click)="importStep.set(2)">
+              Next: Map Columns &rarr;
+            </button>
+          }
+        } @else if (importStep() === 2) {
+          <button type="button" class="btn-cancel" (click)="closeImportModal()">
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="btn-submit"
+            [disabled]="!isMappingValid()"
+            (click)="nextToReview()"
+          >
+            Review &amp; Confirm &rarr;
+          </button>
+        } @else if (importStep() === 3) {
+          <button type="button" class="btn-cancel" (click)="backToMapping()" [disabled]="importLoading()">
+            &larr; Back to Mapping
+          </button>
+          <button
+            type="button"
+            class="btn-submit"
+            [disabled]="!isMappingValid() || importLoading()"
+            (click)="executeImport()"
+          >
+            @if (importLoading()) {
+              Importing Attendees…
+            } @else {
+              Confirm &amp; Import ({{ totalFileRows() }})
+            }
+          </button>
+        } @else if (importStep() === 4) {
+          <button type="button" class="btn-submit" (click)="closeImportModal()">
+            Done
+          </button>
+        }
       </footer>
     </section>
   </div>

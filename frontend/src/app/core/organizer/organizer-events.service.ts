@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, finalize, map, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { SessionResetRegistry } from '../auth/session-reset.registry';
 import {
   EventCheckpoint,
   EventOrganizer,
@@ -33,7 +34,7 @@ export interface GuestImportResult {
     fullName: string;
     ticketId: string;
     ticketCode: string;
-    emailStatus: 'SENT' | 'FAILED';
+    emailStatus: 'SENT' | 'FAILED' | 'SKIPPED';
   }>;
   skipped: Array<{ row: number; email?: string; reason: string }>;
   emailFailures: string[];
@@ -61,6 +62,19 @@ export class OrganizerEventsService {
   readonly eventsLoaded = this.eventsLoadedState.asReadonly();
   readonly loading = signal(false);
   readonly error = signal('');
+
+  constructor() {
+    inject(SessionResetRegistry, { optional: true })?.register(() => this.reset());
+  }
+
+  reset(): void {
+    this.eventState.set([]);
+    this.registrantState.set([]);
+    this.progressState.set({});
+    this.eventsLoadedState.set(false);
+    this.loading.set(false);
+    this.error.set('');
+  }
 
   readonly totalRegistrations = computed(() =>
     this.eventState().reduce((total, event) => total + event.registrations_count, 0),
@@ -179,6 +193,18 @@ export class OrganizerEventsService {
 
   updateEvent(eventId: UUID, changes: OrganizerEventChanges): Observable<OrganizerEvent> {
     return this.http.patch<ApiResponse<OrganizerEvent>>(`${this.api}/${eventId}`, changes).pipe(
+      map((res) => res.data),
+      tap((updated) =>
+        this.eventState.update((events) =>
+          events.map((event) => (event.id === eventId ? updated : event)),
+        ),
+      ),
+    );
+  }
+
+  /** Resubmits a rejected event for admin approval. */
+  resubmitEvent(eventId: UUID): Observable<OrganizerEvent> {
+    return this.http.patch<ApiResponse<OrganizerEvent>>(`${this.api}/${eventId}/resubmit`, {}).pipe(
       map((res) => res.data),
       tap((updated) =>
         this.eventState.update((events) =>
@@ -354,4 +380,16 @@ export class OrganizerEventsService {
       .pipe(map((res) => res.data));
   }
 
+  setArchived(eventId: UUID, archived: boolean): Observable<OrganizerEvent> {
+    return this.http
+      .patch<ApiResponse<OrganizerEvent>>(`${this.api}/${eventId}/archive`, { archived })
+      .pipe(
+        map((res) => res.data),
+        tap((updated) =>
+          this.eventState.update((events) =>
+            events.map((event) => (event.id === updated.id ? updated : event)),
+          ),
+        ),
+      );
+  }
 }

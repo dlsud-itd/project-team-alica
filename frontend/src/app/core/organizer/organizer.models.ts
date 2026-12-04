@@ -11,6 +11,7 @@ export type ApprovalStatus = 'Pending' | 'Approved' | 'Rejected';
 
 export interface EventScheduleItem {
   id: string;
+  day?: number;
   time: string;
   title: string;
   description: string;
@@ -38,8 +39,6 @@ export interface OrganizerEvent {
   require_student_id?: boolean;
   /** New events stay `Pending` (hidden from attendees) until an admin reviews them. */
   approval_status: ApprovalStatus;
-  /** Admin feedback, set when an event is rejected. */
-  review_notes: string | null;
   reviewed_at: string | null;
   submitted_at: string;
   category?: string;
@@ -48,6 +47,8 @@ export interface OrganizerEvent {
   checkpoints_count?: number;
   admitted_count?: number;
   is_private?: boolean;
+  is_archived?: boolean;
+  archived_at?: string | null;
   banner_image_url?: string | null;
   speakers?: WizardSpeaker[];
   schedule?: EventScheduleItem[];
@@ -115,6 +116,7 @@ export interface EventCheckpoint {
   type: string;
   allowMultipleScans: boolean;
   requireMainEntry: boolean;
+  requiredForCertification?: boolean;
   cooldownSeconds?: number;
   eventId: string;
   eventName: string;
@@ -165,6 +167,7 @@ export interface WizardBooth {
   location?: string;
   allowMultipleScans?: boolean;
   requireMainEntry?: boolean;
+  requiredForCertification?: boolean;
 }
 
 export interface WizardSpeaker {
@@ -216,6 +219,7 @@ type EditableEventFields =
 
 export type OrganizerEventChanges = Partial<Pick<OrganizerEvent, EditableEventFields>> & {
   schedule?: EventScheduleItem[];
+  speakers?: WizardSpeaker[];
   organizerEmails?: string[];
 };
 

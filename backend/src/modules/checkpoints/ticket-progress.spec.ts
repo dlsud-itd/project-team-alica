@@ -3,6 +3,7 @@ import {
   canViewTicket,
   computeProgressSummaryForCode,
   computeTicketProgress,
+  summarizeCertification,
   summarizeProgress,
 } from './ticket-progress.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
@@ -126,6 +127,64 @@ describe('ticket-progress', () => {
         totalCount: 4,
         percent: 25,
         completed: false,
+        certification: {
+          requiredVisitedCount: 0,
+          requiredTotalCount: 0,
+          requiredPercent: 100,
+          hasRequiredBooths: false,
+          eligible: true,
+        },
+      });
+    });
+
+    it('tracks required booth certification eligibility separately from optional booths', async () => {
+      prisma.checkpoint.findMany.mockResolvedValue([
+        { ...booths[0], requiredForCertification: true },
+        { ...booths[1], requiredForCertification: false },
+        { ...booths[2], requiredForCertification: true },
+      ]);
+      // Visit only the optional booth b2 first -> still 0/2 required, not eligible
+      prisma.attendanceLog.findMany.mockResolvedValue([
+        { checkpointId: 'b2', scannedAt: new Date('2026-11-20T01:00:00Z') },
+      ]);
+      const partial = await computeTicketProgress(prisma as PrismaService, ticket);
+      expect(partial.visitedCount).toBe(1);
+      expect(partial.certification).toEqual({
+        requiredVisitedCount: 0,
+        requiredTotalCount: 2,
+        requiredPercent: 0,
+        hasRequiredBooths: true,
+        eligible: false,
+      });
+
+      // Visit both required booths -> eligible even if optional booth wasn't visited
+      prisma.attendanceLog.findMany.mockResolvedValue([
+        { checkpointId: 'b1', scannedAt: new Date('2026-11-20T01:00:00Z') },
+        { checkpointId: 'b2-sub', scannedAt: new Date('2026-11-20T02:00:00Z') },
+      ]);
+      const eligible = await computeTicketProgress(prisma as PrismaService, ticket);
+      expect(eligible.certification).toEqual({
+        requiredVisitedCount: 2,
+        requiredTotalCount: 2,
+        requiredPercent: 100,
+        hasRequiredBooths: true,
+        eligible: true,
+      });
+    });
+  });
+
+  describe('summarizeCertification', () => {
+    it('qualifies attendees gracefully when no booths are required', () => {
+      expect(
+        summarizeCertification([
+          { visited: false, requiredForCertification: false },
+        ]),
+      ).toEqual({
+        requiredVisitedCount: 0,
+        requiredTotalCount: 0,
+        requiredPercent: 100,
+        hasRequiredBooths: false,
+        eligible: true,
       });
     });
   });

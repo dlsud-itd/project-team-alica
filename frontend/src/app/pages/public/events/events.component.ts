@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -27,9 +27,11 @@ export interface EventCardData {
   staffIds?: string[];
   registeredUserIds?: string[];
   requireStudentId?: boolean;
+  endDateIso?: string;
 }
 
 export type CategoryFilter = 'ALL' | 'MY_EVENTS' | 'TODAY' | string;
+export type EventSortOption = 'date-asc' | 'date-desc' | 'title-asc' | 'title-desc' | 'spots-desc';
 
 export type EventRoleStatus =
   | 'ORGANIZER'
@@ -55,8 +57,20 @@ export class Events implements OnInit {
 
   readonly searchQuery = signal('');
   readonly selectedCategory = signal<CategoryFilter>('ALL');
+  readonly sortBy = signal<EventSortOption>('date-asc');
 
   readonly events = signal<EventCardData[]>([]);
+  readonly loading = signal(false);
+  readonly loadError = signal('');
+
+  constructor() {
+    effect(() => {
+      if (!this.auth.isAuthenticated() && this.selectedCategory() === 'MY_EVENTS') {
+        this.selectedCategory.set('ALL');
+        this.currentPage.set(1);
+      }
+    });
+  }
 
   ngOnInit(): void {
     this.loadEventsWithCache();
@@ -65,13 +79,17 @@ export class Events implements OnInit {
   /**
    * Stale-While-Revalidate (SWR) Event Loader:
    * 1. Render from localStorage cache immediately if available (0ms).
-   * 2. If cache is missing or older than 5 minutes, fetch from API in background.
+   * 2. Fetch fresh events from the API and surface errors when no cached data is available.
    */
-  private loadEventsWithCache(): void {
+  loadEventsWithCache(): void {
     const cached = this.getCachedEvents();
-    if (cached && Array.isArray(cached.events) && cached.events.length > 0) {
+    const hasCached = Boolean(cached && Array.isArray(cached.events) && cached.events.length > 0);
+    if (hasCached && cached) {
       this.events.set(cached.events);
     }
+
+    this.loading.set(!hasCached);
+    this.loadError.set('');
 
     this.http
       .get<{ success: boolean; data: EventCardData[] }>(
@@ -79,13 +97,20 @@ export class Events implements OnInit {
       )
       .subscribe({
         next: (res) => {
+          this.loading.set(false);
           if (res?.success && Array.isArray(res.data)) {
             this.events.set(res.data);
             this.setCachedEvents(res.data);
           }
         },
         error: () => {
+          this.loading.set(false);
           // Keep showing cached events (if any) while the backend is unreachable
+          if (this.events().length === 0) {
+            this.loadError.set(
+              'Unable to load events right now. Please check your connection and try again.',
+            );
+          }
         },
       });
   }
@@ -95,8 +120,18 @@ export class Events implements OnInit {
       const raw = localStorage.getItem(CACHE_KEY);
       const timeRaw = localStorage.getItem(CACHE_TIME_KEY);
       if (raw && timeRaw) {
-        const events = JSON.parse(raw) as EventCardData[];
         const timestamp = parseInt(timeRaw, 10);
+        if (Number.isNaN(timestamp) || Date.now() - timestamp > CACHE_TTL_MS) {
+          return null;
+        }
+        const parsed = JSON.parse(raw) as EventCardData[];
+        if (!Array.isArray(parsed)) return null;
+        const now = Date.now();
+        const events = parsed.filter((ev) => {
+          if (!ev.endDateIso) return true;
+          const endMs = new Date(ev.endDateIso).getTime();
+          return Number.isNaN(endMs) || endMs >= now;
+        });
         return { events, timestamp };
       }
     } catch {}
@@ -234,12 +269,13 @@ export class Events implements OnInit {
     }
   }
 
-  // Reactive Category Filter & Search
+  // Reactive Category Filter, Search & Sort
   readonly filteredEvents = computed(() => {
     const query = this.searchQuery().toLowerCase().trim();
     const cat = this.selectedCategory();
+    const sort = this.sortBy();
 
-    return this.events().filter((event) => {
+    const filtered = this.events().filter((event) => {
       const matchesCategory =
         cat === 'ALL'
           ? true
@@ -262,7 +298,28 @@ export class Events implements OnInit {
 
       return matchesCategory && matchesQuery;
     });
+
+    return [...filtered].sort((a, b) => {
+      switch (sort) {
+        case 'date-desc':
+          return this.parseEventDate(b.dateLabel) - this.parseEventDate(a.dateLabel);
+        case 'title-asc':
+          return a.title.localeCompare(b.title);
+        case 'title-desc':
+          return b.title.localeCompare(a.title);
+        case 'spots-desc':
+          return (b.spotsTotal - b.spotsTaken) - (a.spotsTotal - a.spotsTaken);
+        case 'date-asc':
+        default:
+          return this.parseEventDate(a.dateLabel) - this.parseEventDate(b.dateLabel);
+      }
+    });
   });
+
+  private parseEventDate(dateLabel: string): number {
+    const parsed = Date.parse(dateLabel);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
 
   // Modal State
   readonly activeRsvpEvent = signal<EventCardData | null>(null);
@@ -292,9 +349,15 @@ export class Events implements OnInit {
     this.currentPage.set(1);
   }
 
+  setSortBy(sort: EventSortOption): void {
+    this.sortBy.set(sort);
+    this.currentPage.set(1);
+  }
+
   resetFilters(): void {
     this.searchQuery.set('');
     this.selectedCategory.set('ALL');
+    this.sortBy.set('date-asc');
     this.currentPage.set(1);
   }
 

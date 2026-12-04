@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { HubComponent } from './hub.component';
 import { AttendeeRsvpService } from '../../core/attendee/attendee-rsvp.service';
 import { OrganizerEventsService } from '../../core/organizer/organizer-events.service';
@@ -143,8 +143,8 @@ describe('HubComponent', () => {
       id: 'evt-1',
       organizer_id: 'u-1',
       name: 'Org Fair',
-      starts_at: '2026-12-01T09:00:00Z',
-      ends_at: '2026-12-01T17:00:00Z',
+      starts_at: '2099-12-01T09:00:00Z',
+      ends_at: '2099-12-01T17:00:00Z',
       venue: 'Gym',
       registrations_count: 0,
       capacity: 100,
@@ -152,7 +152,6 @@ describe('HubComponent', () => {
       description: '',
       allow_walk_ins: false,
       approval_status: 'Pending',
-      review_notes: null,
       reviewed_at: null,
       submitted_at: '2026-11-14T00:00:00Z',
       is_private: false,
@@ -170,16 +169,43 @@ describe('HubComponent', () => {
       expect(note?.textContent).toContain('Waiting for admin review');
     });
 
-    it('shows the admin rejection reason', () => {
+    it('shows the admin rejection status', () => {
       const note = renderOrganizing({
         ...baseEvent,
         approval_status: 'Rejected',
-        review_notes: 'Venue is unavailable on that date.',
         reviewed_at: '2026-11-14T08:00:00Z',
       });
       expect(note?.getAttribute('data-status')).toBe('Rejected');
       expect(note?.textContent).toContain('Rejected by admin');
-      expect(note?.textContent).toContain('Venue is unavailable on that date.');
+    });
+
+    it('renders Resubmit and Delete actions (and hides Guests/Scanner) for rejected events', () => {
+      const rejectedEvent: OrganizerEvent = {
+        ...baseEvent,
+        approval_status: 'Rejected',
+        reviewed_at: '2026-11-14T08:00:00Z',
+      };
+      renderOrganizing(rejectedEvent);
+      const compiled = fixture.nativeElement as HTMLElement;
+      const actionsText = compiled.querySelector('.organizer-card .card-actions')?.textContent ?? '';
+      expect(actionsText).toContain('Workspace');
+      expect(actionsText).toContain('Resubmit');
+      expect(actionsText).toContain('Delete');
+      expect(actionsText).not.toContain('Guests');
+      expect(actionsText).not.toContain('Scanner');
+
+      const resubmitSpy = vi
+        .spyOn(organizerService, 'resubmitEvent')
+        .mockReturnValue(of({ ...rejectedEvent, approval_status: 'Pending' }));
+      (compiled.querySelector('.btn-resubmit') as HTMLButtonElement).click();
+      expect(resubmitSpy).toHaveBeenCalledWith('evt-1');
+
+      const deleteSpy = vi.spyOn(organizerService, 'deleteEvent').mockReturnValue(of(undefined));
+      component.openDeleteEvent(rejectedEvent);
+      fixture.detectChanges();
+      expect(compiled.querySelector('#delete-event-title')?.textContent).toContain('Delete Event');
+      component.confirmDeleteEvent();
+      expect(deleteSpy).toHaveBeenCalledWith('evt-1');
     });
 
     it('shows nothing for an approved event without notes', () => {
@@ -229,5 +255,141 @@ describe('HubComponent', () => {
       qrPayload: rsvp.qrPayload,
     });
     expect(component.qrDataUrl()).toBe(expected);
+  });
+
+  it('does not render any git merge conflict markers in the template', () => {
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).not.toContain('<<<<<<<');
+    expect(text).not.toContain('>>>>>>>');
+  });
+
+  it('shows error alerts with retry actions instead of empty states when requests fail', () => {
+    const rsvpErrSpy = (rsvpService as unknown as { error: { set(v: string): void } }).error;
+    rsvpErrSpy.set('Unable to load reservations.');
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('.error-state')?.textContent).toContain('Could not load your reservations');
+    expect(compiled.textContent).not.toContain('No event reservations yet');
+
+    const orgErrSpy = (organizerService as unknown as { error: { set(v: string): void } }).error;
+    orgErrSpy.set('Unable to load organizer events.');
+    component.setTab('organizing');
+    fixture.detectChanges();
+    expect(compiled.querySelector('.error-state')?.textContent).toContain('Could not load your organized events');
+    expect(compiled.textContent).not.toContain('You have not created any events');
+
+    const loadOrgSpy = vi.spyOn(organizerService, 'loadEvents').mockReturnValue(of([]));
+    (compiled.querySelector('.error-state button') as HTMLButtonElement).click();
+    expect(loadOrgSpy).toHaveBeenCalled();
+
+    vi.spyOn(scannerApi, 'getMyCheckpoints').mockReturnValue(throwError(() => new Error('fail')));
+    authService.setSession(
+      { id: 'admin-1', email: 'admin@dlsud.edu.ph', fullName: 'Admin', role: 'ADMIN' },
+      'token',
+    );
+    component.loadStaffingCheckpoints();
+    component.setTab('staffing');
+    fixture.detectChanges();
+    expect(compiled.querySelector('.error-state')?.textContent).toContain('Could not load your assigned stations');
+  });
+
+  it('filters attending RSVPs by search, category, and status', () => {
+    const rsvpState = (rsvpService as unknown as { rsvpState: { set(v: unknown[]): void } }).rsvpState;
+    rsvpState.set([
+      {
+        ticketId: 't1',
+        ticketCode: 'CHK-111',
+        qrPayload: 'CHK-111',
+        ticketType: 'STUDENT',
+        status: 'Registered',
+        registeredAt: '2026-10-01T00:00:00Z',
+        firstScannedAt: null,
+        eventId: 'e1',
+        eventName: 'AI Summit',
+        eventSlug: 'ai-summit',
+        venue: 'Hall A',
+        startsAt: '2027-05-01T09:00:00Z',
+        endsAt: '2027-05-01T17:00:00Z',
+        category: 'CONFERENCE',
+        categoryLabel: 'Conference',
+        description: '',
+      },
+      {
+        ticketId: 't2',
+        ticketCode: 'CHK-222',
+        qrPayload: 'CHK-222',
+        ticketType: 'STUDENT',
+        status: 'Checked In',
+        registeredAt: '2026-10-01T00:00:00Z',
+        firstScannedAt: '2027-05-02T09:00:00Z',
+        eventId: 'e2',
+        eventName: 'Design Workshop',
+        eventSlug: 'design-workshop',
+        venue: 'Lab B',
+        startsAt: '2027-05-02T09:00:00Z',
+        endsAt: '2027-05-02T17:00:00Z',
+        category: 'WORKSHOP',
+        categoryLabel: 'Workshop',
+        description: '',
+      },
+    ]);
+
+    expect(component.filteredUpcomingRsvps().length).toBe(2);
+
+    component.attendingSearch.set('CHK-222');
+    expect(component.filteredUpcomingRsvps().map((r) => r.ticketCode)).toEqual(['CHK-222']);
+
+    component.resetAttendingFilters();
+    component.attendingCategory.set('Conference');
+    expect(component.filteredUpcomingRsvps().map((r) => r.eventId)).toEqual(['e1']);
+
+    component.resetAttendingFilters();
+    component.attendingStatus.set('Checked In');
+    expect(component.filteredUpcomingRsvps().map((r) => r.eventId)).toEqual(['e2']);
+  });
+
+  it('filters organized events by search, approval status, and visibility', () => {
+    const orgState = (organizerService as unknown as { eventState: { set(v: unknown[]): void } }).eventState;
+    orgState.set([
+      {
+        id: 'org-1',
+        name: 'Public Hackathon',
+        description: 'Build apps',
+        venue: 'Gym',
+        starts_at: '2027-06-01T09:00:00Z',
+        ends_at: '2027-06-01T17:00:00Z',
+        capacity: 100,
+        registrations_count: 10,
+        allow_walk_ins: false,
+        is_private: false,
+        approval_status: 'Approved',
+      },
+      {
+        id: 'org-2',
+        name: 'Private Meetup',
+        description: 'Team sync',
+        venue: 'Room 202',
+        starts_at: '2027-06-02T09:00:00Z',
+        ends_at: '2027-06-02T17:00:00Z',
+        capacity: 30,
+        registrations_count: 5,
+        allow_walk_ins: false,
+        is_private: true,
+        approval_status: 'Pending',
+      },
+    ]);
+
+    expect(component.filteredUpcomingOrganized().length).toBe(2);
+
+    component.organizingSearch.set('Room 202');
+    expect(component.filteredUpcomingOrganized().map((e) => e.id)).toEqual(['org-2']);
+
+    component.resetOrganizingFilters();
+    component.organizingStatus.set('Approved');
+    expect(component.filteredUpcomingOrganized().map((e) => e.id)).toEqual(['org-1']);
+
+    component.resetOrganizingFilters();
+    component.organizingVisibility.set('PRIVATE');
+    expect(component.filteredUpcomingOrganized().map((e) => e.id)).toEqual(['org-2']);
   });
 });

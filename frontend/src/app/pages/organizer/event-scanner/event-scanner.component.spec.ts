@@ -169,6 +169,26 @@ describe('EventScannerComponent', () => {
     expect(component.recentStationScans().length).toBe(1);
   });
 
+  it('should display face verification failed message for 2 seconds when submitScanFace fails', () => {
+    vi.useFakeTimers();
+    const sampleDescriptor = new Array(128).fill(0.1);
+    organizerEventsMock.recordScan.mockReturnValueOnce(
+      throwError(() => new Error('Face mismatch')),
+    );
+
+    component.submitScanFace(sampleDescriptor);
+    expect(component.scanError()).toBe('Face verification failed. Please try again or scan QR pass.');
+
+    // At 1.9 seconds, message is still visible
+    vi.advanceTimersByTime(1900);
+    expect(component.scanError()).toBe('Face verification failed. Please try again or scan QR pass.');
+
+    // At 2 seconds, message clears
+    vi.advanceTimersByTime(100);
+    expect(component.scanError()).toBe('');
+    vi.useRealTimers();
+  });
+
   it('should ignore QR decodes when scanMode is set to face', () => {
     component.setScanMode('face');
     organizerEventsMock.recordScan.mockClear();

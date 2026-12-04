@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, map, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { SessionResetRegistry } from '../auth/session-reset.registry';
 import { UUID } from '../organizer/organizer.models';
 import { AdminEvent, EventReview } from './admin.models';
 
@@ -19,6 +20,15 @@ export class AdminEventsService {
   readonly events = this.eventState.asReadonly();
   /** True once the events have been fetched at least once. */
   readonly eventsLoaded = this.eventsLoadedState.asReadonly();
+
+  constructor() {
+    inject(SessionResetRegistry, { optional: true })?.register(() => this.reset());
+  }
+
+  reset(): void {
+    this.eventState.set([]);
+    this.eventsLoadedState.set(false);
+  }
 
   readonly pendingCount = computed(
     () => this.eventState().filter((event) => event.approval_status === 'Pending').length,
@@ -49,6 +59,27 @@ export class AdminEventsService {
         tap((updated) =>
           this.eventState.update((events) =>
             events.map((event) => (event.id === eventId ? updated : event)),
+          ),
+        ),
+      );
+  }
+
+  hardDeleteEvent(eventId: UUID): Observable<void> {
+    return this.http.delete<void>(`${this.api}/admin/${eventId}`).pipe(
+      tap(() =>
+        this.eventState.update((events) => events.filter((event) => event.id !== eventId)),
+      ),
+    );
+  }
+
+  setArchived(eventId: UUID, archived: boolean): Observable<AdminEvent> {
+    return this.http
+      .patch<ApiResponse<AdminEvent>>(`${this.api}/${eventId}/archive`, { archived })
+      .pipe(
+        map((res) => res.data),
+        tap((updated) =>
+          this.eventState.update((events) =>
+            events.map((event) => (event.id === eventId ? { ...event, ...updated } : event)),
           ),
         ),
       );

@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -6,12 +6,28 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SavedProfile } from '../../../core/auth/auth.models';
 import { AttendeeProgressService } from '../../../core/attendee/attendee-progress.service';
-import { TicketProgress } from '../../../core/attendee/attendee-progress.models';
+import { AttendeeRsvpService } from '../../../core/attendee/attendee-rsvp.service';
+import {
+  ProgressSummary,
+  StampCheckpointType,
+  TicketProgress,
+  TicketStamp,
+} from '../../../core/attendee/attendee-progress.models';
 import { StampCardComponent } from '../../../shared/stamp-card/stamp-card.component';
+import { EventCertificateCardComponent } from '../../../shared/event-certificate-card/event-certificate-card.component';
+import { AttendeeCertificateStatus } from '../../../core/certificates/certificate.models';
+import { CertificateService } from '../../../core/certificates/certificate.service';
+import { splitLocationAddress } from '../../../shared/utils/location-address.util';
+import { computeEventDays, normalizeScheduleDay } from '../../../shared/utils/schedule-days.util';
+import { EventBoothsSectionComponent } from '../../../shared/event-booths-section/event-booths-section.component';
 import { environment } from '../../../../environments/environment';
+import { CelebrationDialogComponent } from '../../../shared/celebration-dialog/celebration-dialog.component';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { interval } from 'rxjs';
 
 export interface EventScheduleItem {
   id: string;
+  day?: number;
   time: string;
   title: string;
   description: string;
@@ -29,13 +45,25 @@ export interface EventSpeaker {
   topic?: string;
 }
 
+export interface EventDetailCheckpoint {
+  id: string;
+  name: string;
+  location: string | null;
+  type: StampCheckpointType | string;
+  parentId?: string | null;
+  allowMultipleScans: boolean;
+  requireMainEntry: boolean;
+  requiredForCertification?: boolean;
+}
+
 export interface EventDetail {
   id: string;
   slug: string;
   title: string;
   description: string;
-  category: 'CONFERENCE' | 'HACKATHON' | 'WORKSHOP' | 'EXPO';
+  category: 'CONFERENCE' | 'HACKATHON' | 'WORKSHOP' | 'EXPO' | string;
   categoryLabel: string;
+  tags?: string[];
   dateLabel: string;
   timeLabel: string;
   venue: string;
@@ -51,27 +79,81 @@ export interface EventDetail {
   durationLabel: string;
   checkpointMode: string;
   scheduleDateLabel: string;
+  startDateIso?: string;
+  endDateIso?: string;
+  archivedAt?: string | null;
   schedule: EventScheduleItem[];
   speakers: EventSpeaker[];
   bannerImageUrl: string;
   requireStudentId?: boolean;
+  checkpoints?: EventDetailCheckpoint[];
 }
 
 @Component({
   selector: 'app-event-details',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, StampCardComponent],
+  imports: [
+    CommonModule,
+    ReactiveFormsModule,
+    RouterLink,
+    StampCardComponent,
+    EventCertificateCardComponent,
+    CelebrationDialogComponent,
+    EventBoothsSectionComponent,
+  ],
   templateUrl: './event-details.component.html',
   styleUrl: './event-details.component.scss',
   host: { '[class.is-preview]': 'preview()' },
 })
 export class EventDetailsComponent implements OnInit {
+
+  readonly celebration = signal(false);
+
+  private readonly certCard = viewChild(EventCertificateCardComponent);
+  private readonly passportSection = viewChild<ElementRef<HTMLElement>>('passportSection');
+
+  /** "View certificate" in the celebration dialog: open the viewer here, not the profile. */
+  viewCertificateFromCelebration(): void {
+    this.celebration.set(false);
+    const cert = this.certificateStatus()?.certificate;
+    if (!cert) return;
+    setTimeout(() => {
+      this.passportSection()?.nativeElement.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+      void this.certCard()?.viewCertificate(cert);
+    }, 0);
+  }
+
+  private readonly celebrateOnReady = effect(() => {
+    const ev = this.event();
+    const state = this.certificateStatus()?.state;
+    if (!ev || this.preview() || !state) return;
+
+    const key = `celebrated-cert-${ev.id}`;
+    try {
+      if (state === 'IN_PROGRESS') {
+        localStorage.removeItem(key); // locked again, so celebrate again when re-earned
+        return;
+      }
+      if (state !== 'READY' || localStorage.getItem(key)) return;
+      localStorage.setItem(key, '1');
+    } catch {
+      if (state !== 'READY') return;
+    }
+    untracked(() => this.celebration.set(true));
+  });
+
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly http = inject(HttpClient);
   private readonly fb = inject(FormBuilder);
   readonly auth = inject(AuthService);
   private readonly progressService = inject(AttendeeProgressService);
+  private readonly rsvpService = inject(AttendeeRsvpService);
+  private readonly certificateService = inject(CertificateService);
+  private readonly destroyRef = inject(DestroyRef);
 
   /**
    * Preview mode (organizer Overview tab): render the page for this event id
@@ -97,6 +179,55 @@ export class EventDetailsComponent implements OnInit {
   // Per-user progress for this event
   readonly userProgress = signal<TicketProgress | null>(null);
   readonly progressLoading = signal(false);
+  readonly progressError = signal('');
+
+  // Per-user certificate status for this event
+  readonly certificateStatus = signal<AttendeeCertificateStatus | null>(null);
+  readonly certificateLoading = signal(false);
+  readonly certificateError = signal('');
+
+  /**
+   * Configured stamp-eligible booths/sessions retrieved from event details,
+   * merged with the attendee's recorded scan progress.
+   * Ensures all booths appear immediately after RSVP regardless of scan history.
+   */
+  readonly passportStamps = computed<TicketStamp[]>(() => {
+    const progress = this.userProgress();
+    const scanMap = new Map((progress?.stamps ?? []).map((s) => [s.checkpointId, s] as const));
+    const configured = (this.event()?.checkpoints ?? []).filter(
+      (c) => c.type === 'BOOTH' || c.type === 'SESSION',
+    );
+
+    if (configured.length === 0) {
+      return progress?.stamps ?? [];
+    }
+
+    const merged: TicketStamp[] = configured.map((c) => {
+      const scan = scanMap.get(c.id);
+      return {
+        checkpointId: c.id,
+        name: c.name,
+        location: c.location ?? scan?.location ?? null,
+        type: (c.type === 'SESSION' ? 'SESSION' : 'BOOTH') as StampCheckpointType,
+        parentId: c.parentId ?? scan?.parentId ?? null,
+        requiredForCertification: Boolean(
+          c.requiredForCertification ?? scan?.requiredForCertification,
+        ),
+        visited: Boolean(scan?.visited),
+        firstVisitedAt: scan?.firstVisitedAt ?? null,
+      };
+    });
+
+    const seenIds = new Set(merged.map((m) => m.checkpointId));
+    for (const s of progress?.stamps ?? []) {
+      if (!seenIds.has(s.checkpointId)) {
+        merged.push(s);
+      }
+    }
+    return merged;
+  });
+
+  readonly passportProgress = computed<ProgressSummary | null>(() => this.userProgress());
 
   // RSVP Modal State
   readonly isRsvpOpen = signal(false);
@@ -122,7 +253,126 @@ export class EventDetailsComponent implements OnInit {
     return (ev.registeredUserIds?.includes(user.id) ?? false) || !!this.userProgress();
   });
 
+  readonly selectedScheduleDay = signal(1);
+
+  readonly scheduleDays = computed(() => {
+    const ev = this.event();
+    if (!ev || ev.schedule.length === 0) return [];
+    const daysFromDates = computeEventDays(ev.startDateIso, ev.endDateIso);
+    const usedDays = Array.from(
+      new Set(ev.schedule.map((item) => normalizeScheduleDay(item.day))),
+    ).sort((a, b) => a - b);
+
+    return usedDays.map((dayNum) => {
+      const matched = daysFromDates.find((d) => d.day === dayNum);
+      return matched ?? { day: dayNum, label: `Day ${dayNum}`, shortLabel: `Day ${dayNum}` };
+    });
+  });
+
+  readonly activeScheduleDay = computed(() => {
+    const days = this.scheduleDays();
+    if (days.length === 0) return 1;
+    const current = this.selectedScheduleDay();
+    return days.some((d) => d.day === current) ? current : days[0].day;
+  });
+
+  readonly visibleSchedule = computed(() => {
+    const ev = this.event();
+    if (!ev) return [];
+    if (this.scheduleDays().length <= 1) return ev.schedule;
+    const active = this.activeScheduleDay();
+    return ev.schedule.filter((item) => normalizeScheduleDay(item.day) === active);
+  });
+
+  venueParts(venue: string): { primary: string; shortAddress: string } {
+    return splitLocationAddress(venue);
+  }
+
+  scheduleTypeLabel(type?: string): string {
+    switch (type) {
+      case 'KEYNOTE':
+        return 'Keynote';
+      case 'SESSION':
+        return 'Session';
+      case 'WORKSHOP':
+        return 'Workshop';
+      case 'PANEL':
+        return 'Panel';
+      case 'BREAK':
+        return 'Break';
+      case 'BOOTH':
+        return 'Booth';
+      case 'GATE':
+        return 'Check-in';
+      case 'OTHER':
+        return 'Program';
+      default:
+        return type ? type.charAt(0).toUpperCase() + type.slice(1).toLowerCase() : '';
+    }
+  }
+
+  readonly activeTicketCode = computed(
+    () => this.userProgress()?.ticketCode || this.rsvpSuccess()?.ticketCode || null,
+  );
+
+  readonly isArchivedEvent = computed(() => {
+    const ev = this.event();
+    if (!ev) return false;
+    if (ev.archivedAt) return true;
+    const end = ev.endDateIso ? new Date(ev.endDateIso).getTime() : NaN;
+    return !isNaN(end) && end < Date.now();
+  });
+
+  readonly isCancelRsvpOpen = signal(false);
+  readonly isCancellingRsvp = signal(false);
+  readonly cancelRsvpError = signal('');
+
+  openCancelRsvp(): void {
+    this.isCancelRsvpOpen.set(true);
+    this.cancelRsvpError.set('');
+  }
+
+  closeCancelRsvp(): void {
+    if (this.isCancellingRsvp()) return;
+    this.isCancelRsvpOpen.set(false);
+    this.cancelRsvpError.set('');
+  }
+
+  confirmCancelRsvp(): void {
+    const ticketCode = this.activeTicketCode();
+    if (!ticketCode || this.isCancellingRsvp()) return;
+
+    this.isCancellingRsvp.set(true);
+    this.cancelRsvpError.set('');
+    this.rsvpService.cancelRsvp(ticketCode).subscribe({
+      next: () => {
+        this.isCancellingRsvp.set(false);
+        this.isCancelRsvpOpen.set(false);
+        this.userProgress.set(null);
+        this.rsvpSuccess.set(null);
+        const userId = this.auth.user()?.id;
+        this.event.update((ev) => {
+          if (!ev) return ev;
+          return {
+            ...ev,
+            spotsTaken: Math.max(0, ev.spotsTaken - 1),
+            registeredUserIds: userId
+              ? (ev.registeredUserIds ?? []).filter((id) => id !== userId)
+              : ev.registeredUserIds,
+          };
+        });
+      },
+      error: (err: HttpErrorResponse) => {
+        this.isCancellingRsvp.set(false);
+        this.cancelRsvpError.set(
+          err.error?.message ?? 'Could not cancel your RSVP. Please try again.',
+        );
+      },
+    });
+  }
+
   ngOnInit(): void {
+    this.startLiveRefresh();
     this.route.queryParamMap?.subscribe((params) => {
       const show = params.get('passport') === 'true' || params.get('showPassport') === 'true';
       this.passportFromRoute.set(show);
@@ -141,6 +391,36 @@ export class EventDetailsComponent implements OnInit {
         this.loadError.set('No event specified');
         this.isLoading.set(false);
       }
+    });
+  }
+
+    /** Re-checks progress and certificate status until the certificate is ready. */
+  private startLiveRefresh(): void {
+    interval(5000)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.refreshLive());
+  }
+
+  private refreshLive(): void {
+    const ev = this.event();
+    if (
+      !ev ||
+      this.preview() ||
+      !this.auth.isAuthenticated() ||
+      !this.isRegistered() ||
+      document.visibilityState !== 'visible' ||
+      this.certificateStatus()?.state === 'READY'
+    ) {
+      return;
+    }
+
+    this.progressService.loadMyProgressForEvent(ev.id).subscribe({
+      next: (progress) => this.userProgress.set(progress),
+      error: () => undefined,
+    });
+    this.certificateService.getMyCertificateForEvent(ev.id).subscribe({
+      next: (status) => this.certificateStatus.set(status),
+      error: () => undefined,
     });
   }
 
@@ -177,18 +457,63 @@ export class EventDetailsComponent implements OnInit {
     if (!this.auth.isAuthenticated() || this.preview()) {
       this.userProgress.set(null);
       this.progressLoading.set(false);
+      this.progressError.set('');
+      this.certificateStatus.set(null);
+      this.certificateLoading.set(false);
+      this.certificateError.set('');
       return;
     }
 
     this.progressLoading.set(true);
+    this.progressError.set('');
+    this.loadCertificateStatus(idOrSlug);
     this.progressService.loadMyProgressForEvent(idOrSlug).subscribe({
       next: (progress) => {
         this.userProgress.set(progress);
         this.progressLoading.set(false);
+        if (!progress) {
+          this.certificateStatus.set(null);
+          this.certificateLoading.set(false);
+          this.certificateError.set('');
+        }
       },
       error: () => {
         this.userProgress.set(null);
         this.progressLoading.set(false);
+        this.progressError.set('Unable to load booth progress right now. Please try again.');
+      },
+    });
+  }
+
+  loadCertificateStatus(idOrSlug: string): void {
+    if (!this.auth.isAuthenticated() || this.preview()) return;
+    this.certificateLoading.set(true);
+    this.certificateError.set('');
+    this.certificateService.getMyCertificateForEvent(idOrSlug).subscribe({
+      next: (status) => {
+        this.certificateStatus.set(status);
+        this.certificateLoading.set(false);
+      },
+      error: () => {
+        this.certificateLoading.set(false);
+        this.certificateError.set('Unable to load certificate status right now.');
+      },
+    });
+  }
+
+  retryCertificate(): void {
+    const idOrSlug = this.event()?.id || this.event()?.slug;
+    if (!idOrSlug) return;
+    this.certificateLoading.set(true);
+    this.certificateError.set('');
+    this.certificateService.retryMyCertificateForEvent(idOrSlug).subscribe({
+      next: (status) => {
+        this.certificateStatus.set(status);
+        this.certificateLoading.set(false);
+      },
+      error: () => {
+        this.certificateLoading.set(false);
+        this.certificateError.set('Certificate generation could not be completed. Please try again.');
       },
     });
   }

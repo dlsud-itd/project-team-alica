@@ -3,6 +3,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { Observable, map, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../auth/auth.service';
+import { SessionResetRegistry } from '../auth/session-reset.registry';
 import { NewOrganizerEvent, OrganizerEvent } from '../organizer/organizer.models';
 
 /** Lets an attendee submit an event for admin review and track its status. */
@@ -16,6 +17,16 @@ export class AttendeeEventsService {
   readonly submitted = this.submittedState.asReadonly();
   readonly loading = signal(false);
   readonly error = signal('');
+
+  constructor() {
+    inject(SessionResetRegistry, { optional: true })?.register(() => this.reset());
+  }
+
+  reset(): void {
+    this.submittedState.set([]);
+    this.loading.set(false);
+    this.error.set('');
+  }
 
   /** Events this user created (with approval status and admin notes). */
   loadSubmitted(): Observable<OrganizerEvent[]> {

@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   Delete,
   Param,
   Body,
@@ -15,6 +16,10 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import {
   AuthService,
   ChangePasswordDto,
+  ForgotPasswordDto,
+  ForgotPasswordResponseDto,
+  ResetPasswordDto,
+  UpdateAvatarDto,
   LoginDto,
   RegisterDto,
   AuthResponseDto,
@@ -60,6 +65,25 @@ export class AuthController {
     return { success: true, data };
   }
 
+  @Post('forgot-password')
+  async forgotPassword(
+    @Body() dto: ForgotPasswordDto,
+  ): Promise<{ success: boolean; data: ForgotPasswordResponseDto }> {
+    const data = await this.authService.forgotPassword(dto);
+    return { success: true, data };
+  }
+
+  @Post('reset-password')
+  async resetPassword(
+    @Body() dto: ResetPasswordDto,
+  ): Promise<{ success: boolean; data: { message: string } }> {
+    await this.authService.resetPassword(dto);
+    return {
+      success: true,
+      data: { message: 'Password reset successfully.' },
+    };
+  }
+
   @Get('me')
   async getMe(
     @Headers('authorization') authHeader?: string,
@@ -72,6 +96,16 @@ export class AuthController {
       success: true,
       data,
     };
+  }
+
+  @Patch('me/avatar')
+  @UseGuards(JwtAuthGuard)
+  async updateAvatar(
+    @CurrentUser() user: UserSummaryDto,
+    @Body() dto: UpdateAvatarDto,
+  ): Promise<{ success: boolean; data: { avatarUrl: string | null } }> {
+    const data = await this.authService.updateAvatar(user, dto);
+    return { success: true, data };
   }
 
   @Get('profiles')

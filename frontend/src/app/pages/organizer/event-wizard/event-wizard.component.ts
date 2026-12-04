@@ -6,7 +6,10 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Subject, of } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, finalize, switchMap } from 'rxjs/operators';
 import { OrganizerEventsService } from '../../../core/organizer/organizer-events.service';
+import { CertificateService } from '../../../core/certificates/certificate.service';
+import { renderPdfFirstPageToImage } from '../../../core/certificates/pdf-preview.util';
 import {
+  EventScheduleItem,
   NewOrganizerEvent,
   OrganizerCandidate,
   OrganizerEvent,
@@ -17,6 +20,8 @@ import {
   WizardStaffAssignment,
 } from '../../../core/organizer/organizer.models';
 import { CategoryTagSelectorComponent } from '../../../shared/category-tag-selector/category-tag-selector.component';
+import { joinLocationAddress, splitLocationAddress } from '../../../shared/utils/location-address.util';
+import { computeEventDays, normalizeScheduleDay } from '../../../shared/utils/schedule-days.util';
 
 export type WizardStep = 1 | 2 | 3 | 4 | 5;
 
@@ -29,6 +34,7 @@ export type WizardStep = 1 | 2 | 3 | 4 | 5;
 })
 export class EventWizardComponent {
   private readonly organizerEvents = inject(OrganizerEventsService);
+  private readonly certificateService = inject(CertificateService);
 
   @Output() close = new EventEmitter<void>();
   @Output() saved = new EventEmitter<OrganizerEvent>();
@@ -50,6 +56,7 @@ export class EventWizardComponent {
   readonly detailsForm = new FormGroup({
     name: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     venue: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    short_address: new FormControl('', { nonNullable: true }),
     category: new FormControl('Conference', { nonNullable: true, validators: [Validators.required] }),
     tags: new FormControl<string[]>([], { nonNullable: true }),
     starts_at: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
@@ -67,6 +74,85 @@ export class EventWizardComponent {
     this.detailsForm.controls.is_private.valueChanges,
     { initialValue: this.detailsForm.controls.is_private.value }
   );
+
+  private readonly detailsValue = toSignal(
+    this.detailsForm.valueChanges,
+    { initialValue: this.detailsForm.getRawValue() }
+  );
+
+  readonly eventDays = computed(() => {
+    const v = this.detailsValue();
+    return computeEventDays(v.starts_at, v.ends_at);
+  });
+
+  // --- Step 1: Program Schedule (Per Day) ---
+  readonly scheduleItems = signal<EventScheduleItem[]>([]);
+  readonly selectedScheduleDay = signal(1);
+  readonly activeScheduleDay = computed(() => {
+    const days = this.eventDays();
+    const current = this.selectedScheduleDay();
+    return days.some((d) => d.day === current) ? current : 1;
+  });
+  readonly visibleScheduleItems = computed(() => {
+    const day = this.activeScheduleDay();
+    return this.scheduleItems().filter((item) => normalizeScheduleDay(item.day) === day);
+  });
+  readonly scheduleTime = signal('');
+  readonly scheduleTitle = signal('');
+  readonly scheduleType = signal('SESSION');
+  readonly scheduleLocation = signal('');
+  readonly scheduleDescription = signal('');
+  readonly scheduleError = signal('');
+
+  readonly scheduleTypeOptions = [
+    { value: 'KEYNOTE', label: 'Keynote' },
+    { value: 'SESSION', label: 'Session' },
+    { value: 'WORKSHOP', label: 'Workshop' },
+    { value: 'PANEL', label: 'Panel' },
+    { value: 'BREAK', label: 'Break' },
+    { value: 'OTHER', label: 'Other' },
+  ];
+
+  selectScheduleDay(day: number): void {
+    this.selectedScheduleDay.set(day);
+    this.scheduleError.set('');
+  }
+
+  addScheduleItem(): void {
+    const time = this.scheduleTime().trim();
+    const title = this.scheduleTitle().trim();
+    if (!time || !title) {
+      this.scheduleError.set('Please enter both time and title for this program item.');
+      return;
+    }
+
+    const item: EventScheduleItem = {
+      id: `sch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      day: this.activeScheduleDay(),
+      time,
+      title,
+      type: this.scheduleType(),
+      location: this.scheduleLocation().trim() || undefined,
+      description: this.scheduleDescription().trim(),
+    };
+
+    this.scheduleItems.update((list) => [...list, item]);
+    this.scheduleTime.set('');
+    this.scheduleTitle.set('');
+    this.scheduleType.set('SESSION');
+    this.scheduleLocation.set('');
+    this.scheduleDescription.set('');
+    this.scheduleError.set('');
+  }
+
+  removeScheduleItem(id: string): void {
+    this.scheduleItems.update((list) => list.filter((item) => item.id !== id));
+  }
+
+  scheduleDayLabel(day?: number): string {
+    const d = normalizeScheduleDay(day);
+    return this.eventDays().find((opt) => opt.day === d)?.label ?? `Day ${d}`;
+  }
 
   // --- Step 1: Banner Image ---
   readonly bannerImageUrl = signal<string | null>(null);
@@ -138,6 +224,122 @@ export class EventWizardComponent {
   removeBannerImage(): void {
     this.bannerImageUrl.set(null);
     this.imageError.set('');
+  }
+
+  // --- Step 1: Certificate Template (Optional) ---
+  readonly certificateFile = signal<File | null>(null);
+  readonly certificateFileName = signal<string | null>(null);
+  readonly certificatePreviewUrl = signal<string | null>(null);
+  readonly certificateMeta = signal<{ previewDataUrl?: string; width?: number; height?: number } | undefined>(undefined);
+  readonly certificateLoading = signal(false);
+  readonly certificateError = signal('');
+  readonly createdEvent = signal<OrganizerEvent | null>(null);
+
+  onCertificateSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) {
+      void this.handleCertificateFile(file);
+    }
+  }
+
+  async handleCertificateFile(file: File): Promise<void> {
+    this.certificateError.set('');
+
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+    const isPdf = file.type === 'application/pdf' || ext === 'pdf';
+    const isPng = file.type === 'image/png' || ext === 'png';
+    const isJpg =
+      file.type === 'image/jpeg' ||
+      file.type === 'image/jpg' ||
+      ext === 'jpg' ||
+      ext === 'jpeg';
+
+    if (!isPdf && !isPng && !isJpg) {
+      this.certificateError.set(
+        'Unsupported file type. Please upload a PDF, PNG, or JPG/JPEG certificate template.',
+      );
+      return;
+    }
+
+    if (file.size > 8 * 1024 * 1024) {
+      this.certificateError.set(
+        'Certificate file is too large. Please upload a file that is 8MB or smaller.',
+      );
+      return;
+    }
+
+    this.certificateLoading.set(true);
+    try {
+      if (isPdf) {
+        const rendered = await renderPdfFirstPageToImage(file);
+        this.certificateMeta.set({
+          previewDataUrl: rendered.dataUrl,
+          width: rendered.width,
+          height: rendered.height,
+        });
+        this.certificatePreviewUrl.set(rendered.dataUrl);
+      } else {
+        const dataUrl = await this.readFileAsDataUrl(file);
+        const dims = await this.readImageDimensions(dataUrl);
+        this.certificateMeta.set(dims ? { width: dims.width, height: dims.height } : undefined);
+        this.certificatePreviewUrl.set(dataUrl);
+      }
+
+      this.certificateFile.set(file);
+      this.certificateFileName.set(file.name);
+    } catch {
+      this.certificateError.set(
+        isPdf
+          ? 'Could not read the selected PDF file. Please verify it is a valid, unencrypted PDF.'
+          : 'Failed to read certificate image file. Please try again.',
+      );
+    } finally {
+      this.certificateLoading.set(false);
+    }
+  }
+
+  removeCertificateFile(): void {
+    this.certificateFile.set(null);
+    this.certificateFileName.set(null);
+    this.certificatePreviewUrl.set(null);
+    this.certificateMeta.set(undefined);
+    this.certificateError.set('');
+  }
+
+  private readFileAsDataUrl(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => reject(new Error('Failed to read file'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  private readImageDimensions(dataUrl: string): Promise<{ width: number; height: number } | null> {
+    return new Promise((resolve) => {
+      if (
+        typeof Image === 'undefined' ||
+        (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent))
+      ) {
+        resolve(null);
+        return;
+      }
+      let settled = false;
+      const finish = (dims: { width: number; height: number } | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(dims);
+      };
+      const timer = setTimeout(() => finish(null), 500);
+      const img = new Image();
+      img.onload = () =>
+        finish({ width: img.naturalWidth || img.width, height: img.naturalHeight || img.height });
+      img.onerror = () => finish(null);
+      img.src = dataUrl;
+    });
   }
 
   // --- Step 1: Featured Speakers ---
@@ -250,8 +452,11 @@ export class EventWizardComponent {
   readonly booths = signal<WizardBooth[]>([]);
   readonly boothName = signal('');
   readonly boothLocation = signal('');
+  readonly boothShortAddress = signal('');
   readonly boothRequireMainEntry = signal(false);
   readonly boothAllowMultiScan = signal(true);
+  readonly boothRequiredForCertification = signal(false);
+  readonly editingBoothIndex = signal<number | null>(null);
   readonly boothError = signal('');
 
   // --- Step 4: Staff & Scanner Access ---
@@ -433,30 +638,82 @@ export class EventWizardComponent {
       this.boothError.set('Booth / Station name is required.');
       return;
     }
-    if (this.booths().some((b) => b.name.toLowerCase() === name.toLowerCase())) {
+
+    const editIdx = this.editingBoothIndex();
+    const duplicate = this.booths().some(
+      (b, i) => i !== editIdx && b.name.toLowerCase() === name.toLowerCase(),
+    );
+    if (duplicate) {
       this.boothError.set('A booth with this name already exists.');
       return;
     }
 
-    this.booths.update((list) => [
-      ...list,
-      {
-        name,
-        location: this.boothLocation().trim() || undefined,
-        allowMultipleScans: this.boothAllowMultiScan(),
-        requireMainEntry: this.boothRequireMainEntry(),
-      },
-    ]);
+    const updatedBooth: WizardBooth = {
+      name,
+      location: joinLocationAddress(this.boothLocation(), this.boothShortAddress()) || undefined,
+      allowMultipleScans: this.boothAllowMultiScan(),
+      requireMainEntry: this.boothRequireMainEntry(),
+      requiredForCertification: this.boothRequiredForCertification(),
+    };
 
+    if (editIdx !== null) {
+      const previous = this.booths()[editIdx];
+      this.booths.update((list) =>
+        list.map((b, i) => (i === editIdx ? { ...b, ...updatedBooth } : b)),
+      );
+      if (previous && previous.name !== name) {
+        this.staffAssignments.update((list) =>
+          list.map((s) =>
+            s.accessLevel === 'SPECIFIC_BOOTH' &&
+            s.checkpointName?.toLowerCase() === previous.name.toLowerCase()
+              ? { ...s, checkpointName: name }
+              : s,
+          ),
+        );
+      }
+    } else {
+      this.booths.update((list) => [...list, updatedBooth]);
+    }
+
+    this.resetBoothForm();
+  }
+
+  editBooth(index: number): void {
+    const booth = this.booths()[index];
+    if (!booth) return;
+    this.editingBoothIndex.set(index);
+    const { primary: location, shortAddress } = splitLocationAddress(booth.location);
+    this.boothName.set(booth.name);
+    this.boothLocation.set(location);
+    this.boothShortAddress.set(shortAddress);
+    this.boothRequireMainEntry.set(Boolean(booth.requireMainEntry));
+    this.boothAllowMultiScan.set(booth.allowMultipleScans ?? true);
+    this.boothRequiredForCertification.set(Boolean(booth.requiredForCertification));
+    this.boothError.set('');
+  }
+
+  cancelBoothEdit(): void {
+    this.resetBoothForm();
+  }
+
+  private resetBoothForm(): void {
+    this.editingBoothIndex.set(null);
     this.boothName.set('');
     this.boothLocation.set('');
+    this.boothShortAddress.set('');
     this.boothRequireMainEntry.set(false);
     this.boothAllowMultiScan.set(true);
+    this.boothRequiredForCertification.set(false);
     this.boothError.set('');
   }
 
   removeBooth(index: number): void {
     const removed = this.booths()[index];
+    if (this.editingBoothIndex() === index) {
+      this.resetBoothForm();
+    } else if (this.editingBoothIndex() !== null && this.editingBoothIndex()! > index) {
+      this.editingBoothIndex.update((i) => (i !== null ? i - 1 : null));
+    }
     this.booths.update((list) => list.filter((_, i) => i !== index));
     if (removed) {
       this.staffAssignments.update((list) =>
@@ -580,6 +837,9 @@ export class EventWizardComponent {
       if (this.speakerName().trim()) {
         this.addSpeaker();
       }
+      if (this.scheduleTime().trim() && this.scheduleTitle().trim()) {
+        this.addScheduleItem();
+      }
       if (this.coOrgInputText().trim() && this.isEmailFormat(this.coOrgInputText())) {
         this.addCoOrganizerEmail();
       }
@@ -632,7 +892,7 @@ export class EventWizardComponent {
     const payload: NewOrganizerEvent = {
       name: raw.name.trim(),
       description: raw.description.trim() || undefined,
-      venue: raw.venue.trim(),
+      venue: joinLocationAddress(raw.venue, raw.short_address),
       starts_at: startDate.toISOString(),
       ends_at: endDate.toISOString(),
       capacity: Number(raw.capacity),
@@ -642,6 +902,7 @@ export class EventWizardComponent {
       category: raw.category || 'Conference',
       tags: raw.tags || [],
       banner_image_url: this.bannerImageUrl() || undefined,
+      schedule: this.scheduleItems().length > 0 ? this.scheduleItems() : undefined,
       speakers: this.speakers().length > 0 ? this.speakers() : undefined,
       organizerEmails: this.coOrganizerEmails(),
       entrances: this.entrances().length > 0 ? this.entrances() : undefined,
@@ -653,15 +914,47 @@ export class EventWizardComponent {
     this.isSaving.set(true);
     this.errorMessage.set('');
 
+    const existingCreated = this.createdEvent();
+    if (existingCreated) {
+      this.uploadCertificateThenFinish(existingCreated);
+      return;
+    }
+
     this.organizerEvents.createEvent(payload).subscribe({
       next: (savedEvent) => {
-        this.isSaving.set(false);
-        this.saved.emit(savedEvent);
+        this.createdEvent.set(savedEvent);
+        this.uploadCertificateThenFinish(savedEvent);
       },
       error: (err: HttpErrorResponse) => {
         this.isSaving.set(false);
         this.errorMessage.set(
           err.error?.message ?? 'Could not create event. Please try again.',
+        );
+      },
+    });
+  }
+
+  private uploadCertificateThenFinish(savedEvent: OrganizerEvent): void {
+    const file = this.certificateFile();
+    if (!file) {
+      this.isSaving.set(false);
+      this.createdEvent.set(null);
+      this.saved.emit(savedEvent);
+      return;
+    }
+
+    this.certificateService.uploadBackground(savedEvent.id, file, this.certificateMeta()).subscribe({
+      next: () => {
+        this.isSaving.set(false);
+        this.createdEvent.set(null);
+        this.saved.emit(savedEvent);
+      },
+      error: (err: HttpErrorResponse) => {
+        this.isSaving.set(false);
+        this.errorMessage.set(
+          err.error?.message
+            ? `Event created, but certificate upload failed: ${err.error.message}`
+            : 'Event created, but certificate upload failed. Click Submit to retry, or remove the certificate file to continue.',
         );
       },
     });

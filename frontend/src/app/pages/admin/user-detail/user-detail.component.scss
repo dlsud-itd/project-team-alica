@@ -1,0 +1,47 @@
+.back-link {
+  display: inline-block;
+  margin-bottom: -8px;
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.profile-avatar {
+  width: 48px;
+  height: 48px;
+  font-size: 1.2rem;
+}
+
+.page-header .badge-row {
+  margin-top: 0.4rem;
+}
+
+.section-empty {
+  margin: 0;
+  padding: 0 24px 20px;
+  font-size: 14px;
+}
+
+// On the page (not in a dialog) the profile facts sit in a card like the sections below.
+.detail-list {
+  margin: 0;
+  padding: 20px 24px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.event-table a {
+  color: var(--brand);
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}

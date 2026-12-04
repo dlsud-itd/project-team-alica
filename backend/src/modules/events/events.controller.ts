@@ -123,6 +123,37 @@ export class EventsController {
     };
   }
 
+  @Patch(':eventId/resubmit')
+  @UseGuards(JwtAuthGuard)
+  async resubmitEvent(
+    @CurrentUser() user: UserSummaryDto,
+    @Param('eventId') eventId: string,
+  ): Promise<{ success: boolean; data: OrganizerEventDto }> {
+    const data = await this.eventsService.resubmit(user, eventId);
+    return {
+      success: true,
+      data,
+    };
+  }
+
+  @Patch(':eventId/archive')
+  @UseGuards(JwtAuthGuard)
+  async archiveEvent(
+    @CurrentUser() user: UserSummaryDto,
+    @Param('eventId') eventId: string,
+    @Body() body: { archived?: boolean },
+  ): Promise<{ success: boolean; data: OrganizerEventDto }> {
+    const data = await this.eventsService.setArchived(
+      user,
+      eventId,
+      body?.archived ?? true,
+    );
+    return {
+      success: true,
+      data,
+    };
+  }
+
   @Patch(':eventId/review')
   @UseGuards(JwtAuthGuard)
   async reviewEvent(
@@ -149,6 +180,16 @@ export class EventsController {
       success: true,
       data,
     };
+  }
+
+  @Delete('admin/:eventId')
+  @UseGuards(JwtAuthGuard)
+  async hardDeleteEventAsAdmin(
+    @CurrentUser() user: UserSummaryDto,
+    @Param('eventId') eventId: string,
+  ): Promise<{ success: boolean; message: string }> {
+    await this.eventsService.hardDeleteAsAdmin(user, eventId);
+    return { success: true, message: 'Event permanently deleted' };
   }
 
   @Delete(':eventId')
@@ -237,6 +278,23 @@ export class EventsController {
       success: true,
       data,
     };
+  }
+
+  @Post(':eventId/guests/preview-file')
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    }),
+  )
+  @Header('Cache-Control', 'no-store')
+  async previewGuestFile(
+    @CurrentUser() user: UserSummaryDto,
+    @Param('eventId') eventId: string,
+    @UploadedFile() file: GuestImportFile | undefined,
+  ): Promise<{ success: boolean; data: GuestFilePreviewDto }> {
+    const data = await this.eventsService.previewGuestFile(user, eventId, file);
+    return { success: true, data };
   }
 
   @Post(':eventId/guests/import-users')

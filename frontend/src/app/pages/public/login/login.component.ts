@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import {
   FormControl,
   FormGroup,
@@ -20,6 +20,7 @@ export class Login implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly auth = inject(AuthService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   loginForm = new FormGroup({
     email: new FormControl('', {
@@ -38,6 +39,36 @@ export class Login implements OnInit {
   errorMessage: string | null = null;
   successMessage: string | null = null;
 
+  showForgotModal = false;
+  forgotStep: 'request' | 'reset' = 'request';
+  forgotResetToken = '';
+  showForgotPassword = false;
+  isForgotSubmitting = false;
+  forgotError: string | null = null;
+  forgotInfo: string | null = null;
+
+  readonly forgotRequestForm = new FormGroup({
+    email: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.email],
+    }),
+  });
+
+  readonly forgotResetForm = new FormGroup({
+    code: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.pattern(/^\d{6}$/)],
+    }),
+    newPassword: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.minLength(8)],
+    }),
+    confirmPassword: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required],
+    }),
+  });
+
   ngOnInit(): void {
     const isRegistered = this.route.snapshot.queryParamMap.get('registered');
     if (isRegistered === 'true' || isRegistered === '') {
@@ -47,20 +78,6 @@ export class Login implements OnInit {
 
   togglePasswordVisibility(): void {
     this.showPassword = !this.showPassword;
-  }
-
-  fillDemo(role: 'attendee' | 'organizer' | 'staff' | 'admin'): void {
-    const creds = {
-      attendee: { email: 'amc.umandal@gmail.com', pass: 'SecurePassword123!' },
-      organizer: { email: 'organizer@alica.ph', pass: 'SecurePassword123!' },
-      staff: { email: 'staff@checkpoint.ph', pass: 'SecurePassword123!' },
-      admin: { email: 'admin@dlsud.edu.ph', pass: 'SecurePassword123!' },
-    }[role];
-
-    this.loginForm.patchValue({
-      email: creds.email,
-      password: creds.pass,
-    });
   }
 
   onSubmit(): void {
@@ -73,36 +90,152 @@ export class Login implements OnInit {
     this.errorMessage = null;
     this.successMessage = null;
 
-    const { email, password } = this.loginForm.getRawValue();
+    const { email, password, rememberMe } = this.loginForm.getRawValue();
 
     this.auth.login({ email, password }).subscribe({
       next: (res) => {
         const { user, token } = res.data;
-        this.auth.setSession(user, token);
+        this.auth.setSession(user, token, rememberMe);
 
         if (user.mustChangePassword) {
           this.isLoading = false;
+          this.cdr.markForCheck();
           this.router.navigate(['/change-password']);
           return;
         }
 
         this.successMessage = 'Authentication successful! Redirecting...';
         this.isLoading = false;
+        this.cdr.markForCheck();
         this.router.navigate([this.auth.homeUrl()]);
       },
       error: (err) => {
         this.isLoading = false;
-        this.errorMessage =
-          err?.error?.message ??
-          (err?.status === 0
-            ? 'Unable to connect to the authentication server.'
-            : 'Invalid email or password');
-        this.loginForm.patchValue({ password: '' });
+        const isNetworkFailure =
+          err?.status === 0 || err?.error?.message === 'Failed to fetch';
+        this.errorMessage = isNetworkFailure
+          ? 'Unable to connect to the backend server. Make sure the backend is running on port 5000.'
+          : (err?.error?.message ?? 'Invalid email or password');
+        if (!isNetworkFailure) {
+          this.loginForm.patchValue({ password: '' });
+        }
+        this.cdr.markForCheck();
       },
     });
   }
 
-  signInWithGoogle(): void {
-    console.log('Google Sign-In initiated');
+  openForgotPasswordModal(): void {
+    const prefillEmail = String(this.loginForm.get('email')?.value ?? '').trim();
+    this.showForgotModal = true;
+    this.forgotStep = 'request';
+    this.forgotResetToken = '';
+    this.showForgotPassword = false;
+    this.isForgotSubmitting = false;
+    this.forgotError = null;
+    this.forgotInfo = null;
+    this.forgotRequestForm.reset({ email: prefillEmail });
+    this.forgotResetForm.reset({
+      code: '',
+      newPassword: '',
+      confirmPassword: '',
+    });
+  }
+
+  closeForgotPasswordModal(): void {
+    this.showForgotModal = false;
+    this.isForgotSubmitting = false;
+    this.forgotError = null;
+    this.forgotInfo = null;
+  }
+
+  backToForgotRequestStep(): void {
+    this.forgotStep = 'request';
+    this.forgotError = null;
+    this.forgotInfo = null;
+  }
+
+  submitForgotPasswordRequest(): void {
+    if (this.isForgotSubmitting) {
+      return;
+    }
+
+    if (this.forgotRequestForm.invalid) {
+      this.forgotRequestForm.markAllAsTouched();
+      this.forgotError = 'Please enter a valid email address.';
+      return;
+    }
+
+    const email = this.forgotRequestForm.controls.email.value.trim().toLowerCase();
+    this.isForgotSubmitting = true;
+    this.forgotError = null;
+    this.forgotInfo = null;
+
+    this.auth.forgotPassword(email).subscribe({
+      next: (result) => {
+        this.isForgotSubmitting = false;
+        this.forgotResetToken = result.resetToken;
+        this.forgotStep = 'reset';
+        this.forgotInfo = `If an account exists for ${email}, a 6-digit verification code has been sent. It expires in ${result.expiresInMinutes} minutes.`;
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isForgotSubmitting = false;
+        this.forgotError =
+          err?.error?.message ??
+          'Unable to send password reset code. Please try again.';
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  submitResetPassword(): void {
+    if (this.isForgotSubmitting) {
+      return;
+    }
+
+    if (this.forgotResetForm.invalid) {
+      this.forgotResetForm.markAllAsTouched();
+      this.forgotError =
+        'Enter the 6-digit verification code and a new password of at least 8 characters.';
+      return;
+    }
+
+    const email = this.forgotRequestForm.controls.email.value.trim().toLowerCase();
+    const { code, newPassword, confirmPassword } =
+      this.forgotResetForm.getRawValue();
+
+    if (newPassword !== confirmPassword) {
+      this.forgotError = 'New password and confirmation do not match.';
+      return;
+    }
+
+    this.isForgotSubmitting = true;
+    this.forgotError = null;
+
+    this.auth
+      .resetPassword({
+        email,
+        code: code.trim(),
+        resetToken: this.forgotResetToken,
+        newPassword,
+      })
+      .subscribe({
+        next: () => {
+          this.isForgotSubmitting = false;
+          this.showForgotModal = false;
+          this.errorMessage = null;
+          this.successMessage =
+            'Password reset successfully. Sign in with your new password.';
+          this.loginForm.patchValue({ email, password: '' });
+          this.cdr.markForCheck();
+        },
+        error: (err) => {
+          this.isForgotSubmitting = false;
+          this.forgotError =
+            err?.error?.message ??
+            'Unable to reset password. Please check your code and try again.';
+          this.cdr.markForCheck();
+        },
+      });
   }
 }

@@ -1,78 +1,72 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { createTransport, toBuffer, transporter } = vi.hoisted(() => {
-  const mockedTransporter = {
-    verify: vi.fn(),
-    sendMail: vi.fn(),
-  };
-  return {
-    createTransport: vi.fn(() => mockedTransporter),
-    toBuffer: vi.fn().mockResolvedValue(Buffer.from('test-png')),
-    transporter: mockedTransporter,
-  };
-});
-
-vi.mock('nodemailer', () => ({
-  default: { createTransport },
+const { toBuffer } = vi.hoisted(() => ({
+  toBuffer: vi.fn().mockResolvedValue(Buffer.from('test-png')),
 }));
 
 vi.mock('qrcode', () => ({
   toBuffer,
 }));
 
+import { TICKET_QR_OPTIONS } from '../../common/ticket-qr.js';
+import type { MailService } from '../mail/mail.service.js';
 import { GuestInvitationMailer } from './guest-invitation-mailer.service.js';
 
 describe('GuestInvitationMailer', () => {
+  let mailService: {
+    verifyConnection: ReturnType<typeof vi.fn>;
+    sendMail: ReturnType<typeof vi.fn>;
+  };
   let mailer: GuestInvitationMailer;
 
   beforeEach(() => {
-    vi.stubEnv('MAIL_DRIVER', 'gmail');
-    vi.stubEnv('SMTP_HOST', '');
-    vi.stubEnv('SMTP_PORT', '');
-    vi.stubEnv('SMTP_SECURE', '');
-    vi.stubEnv('SMTP_USER', 'organizer@gmail.com');
-    vi.stubEnv('SMTP_PASS', 'abcd efgh ijkl mnop');
-    vi.stubEnv('SMTP_FROM', '');
-    transporter.verify.mockResolvedValue(true);
-    transporter.sendMail.mockResolvedValue({ messageId: 'message-1' });
-    mailer = new GuestInvitationMailer();
+    mailService = {
+      verifyConnection: vi.fn().mockResolvedValue({
+        connected: true,
+        message: 'Mail provider connection verified successfully.',
+      }),
+      sendMail: vi.fn().mockResolvedValue({
+        success: true,
+        messageId: 'message-1',
+      }),
+    };
+    mailer = new GuestInvitationMailer(mailService as unknown as MailService);
   });
 
   afterEach(() => {
-    vi.unstubAllEnvs();
     vi.clearAllMocks();
   });
 
-  it('verifies Gmail SMTP credentials before allowing imports', async () => {
+  it('verifies mail configuration before allowing imports', async () => {
     await mailer.assertConfigured();
-
-    expect(createTransport).toHaveBeenCalledWith(
-      expect.objectContaining({
-        host: 'smtp.gmail.com',
-        port: 587,
-        secure: false,
-        auth: {
-          user: 'organizer@gmail.com',
-          pass: 'abcdefghijklmnop',
-        },
-      }),
-    );
-    expect(transporter.verify).toHaveBeenCalledOnce();
+    expect(mailService.verifyConnection).toHaveBeenCalledOnce();
   });
 
-  it('sends an invitation with the account and event ticket details', async () => {
+  it('rejects imports before writes when mail verification fails', async () => {
+    mailService.verifyConnection.mockResolvedValueOnce({
+      connected: false,
+      message: 'Connection failed',
+    });
+
+    await expect(mailer.assertConfigured()).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+  });
+
+  it('sends an invitation using MailService and the shared QR code format', async () => {
     await mailer.sendInvitation({
       eventTitle: 'Campus Summit',
       email: 'guest@example.org',
       fullName: 'Alex Guest',
       temporaryPassword: 'a1B2c3D4e5',
       ticketCode: 'CHK-TEST',
+      qrPayload: 'CHK-PAYLOAD',
     });
 
-    expect(transporter.sendMail).toHaveBeenCalledWith(
+    expect(toBuffer).toHaveBeenCalledWith('CHK-PAYLOAD', TICKET_QR_OPTIONS);
+    expect(mailService.sendMail).toHaveBeenCalledWith(
       expect.objectContaining({
-        from: 'organizer@gmail.com',
         to: 'guest@example.org',
         subject: 'Your invitation to Campus Summit',
         text: expect.stringContaining('Event ticket: CHK-TEST'),
@@ -85,53 +79,55 @@ describe('GuestInvitationMailer', () => {
             cid: 'ticket-qr-CHK-TEST@checkpoint',
             contentDisposition: 'inline',
           }),
+          expect.objectContaining({
+            filename: 'ticket-CHK-TEST-qr.png',
+            content: Buffer.from('test-png'),
+            contentType: 'image/png',
+            contentDisposition: 'attachment',
+          }),
         ],
       }),
     );
-    expect(toBuffer).toHaveBeenCalledWith(
-      'CHK-TEST',
-      expect.objectContaining({ type: 'png', errorCorrectionLevel: 'H' }),
-    );
   });
 
-  it('rejects imports before writes when Gmail SMTP verification fails', async () => {
-    transporter.verify.mockRejectedValueOnce(new Error('Invalid login'));
-
-    await expect(mailer.assertConfigured()).rejects.toBeInstanceOf(
-      ServiceUnavailableException,
-    );
-  });
-
-  it('accepts the project SMTP_PASS and SMTP_FROM settings', async () => {
-    vi.stubEnv('MAIL_DRIVER', 'smtp');
-    vi.stubEnv('SMTP_HOST', 'smtp.example.org');
-    vi.stubEnv('SMTP_PORT', '465');
-    vi.stubEnv('SMTP_SECURE', 'true');
-    vi.stubEnv('SMTP_PASS', 'smtp-app-password');
-    vi.stubEnv('SMTP_FROM', 'Checkpoint <noreply@example.org>');
-
-    await mailer.assertConfigured();
-    await mailer.sendInvitation({
-      eventTitle: 'Campus Summit',
-      email: 'guest@example.org',
-      fullName: 'Alex Guest',
-      temporaryPassword: 'a1B2c3D4e5',
-      ticketCode: 'CHK-TEST',
+  it('throws when invitation mail delivery fails', async () => {
+    mailService.sendMail.mockResolvedValueOnce({
+      success: false,
+      error: 'SMTP rejected message',
     });
 
-    expect(createTransport).toHaveBeenCalledWith(
-      expect.objectContaining({
-        host: 'smtp.example.org',
-        port: 465,
-        secure: true,
-        auth: {
-          user: 'organizer@gmail.com',
-          pass: 'smtp-app-password',
-        },
+    await expect(
+      mailer.sendInvitation({
+        eventTitle: 'Campus Summit',
+        email: 'guest@example.org',
+        fullName: 'Alex Guest',
+        temporaryPassword: 'a1B2c3D4e5',
+        ticketCode: 'CHK-TEST',
       }),
-    );
-    expect(transporter.sendMail).toHaveBeenCalledWith(
-      expect.objectContaining({ from: 'Checkpoint <noreply@example.org>' }),
+    ).rejects.toThrow('SMTP rejected message');
+  });
+
+  it('logs a warning without throwing when organizer invitation delivery fails', async () => {
+    mailService.sendMail.mockResolvedValueOnce({
+      success: false,
+      error: 'SMTP down',
+    });
+
+    await expect(
+      mailer.sendOrganizerInvitation({
+        eventTitle: 'Campus Summit',
+        email: 'coorg@example.org',
+        fullName: 'Co Org',
+        temporaryPassword: 'TempPass123',
+        invitedBy: 'Lead Org',
+      }),
+    ).resolves.toBeUndefined();
+
+    expect(mailService.sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: 'coorg@example.org',
+        subject: 'Co-Organizer Invitation: Campus Summit',
+      }),
     );
   });
 });

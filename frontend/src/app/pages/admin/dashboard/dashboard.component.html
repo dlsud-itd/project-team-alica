@@ -3,14 +3,21 @@
     <header class="page-header">
       <div>
         <p class="eyebrow">ADMIN CONSOLE</p>
-        <h1>Admin: Event Review</h1>
+        <h1>Event review</h1>
         <p class="subtitle">Review organizer submissions and oversee every event on the platform.</p>
       </div>
       <div class="header-actions">
         <span class="today">{{ now | date: 'EEEE, MMMM d, y' }}</span>
-        <a class="button button-secondary button-create" routerLink="/events">View public events</a>
+        <a class="button button-primary button-create" routerLink="/events">View public events</a>
       </div>
     </header>
+
+    @if (loadError()) {
+      <div class="notice notice-error" role="alert">
+        <span>{{ loadError() }}</span>
+        <button type="button" class="button button-secondary" (click)="load()">Retry</button>
+      </div>
+    }
 
     @if (notice()) {
       <div class="notice" role="status">
@@ -78,14 +85,39 @@
             </button>
           }
         </div>
-        <label class="search-box">
-          <span class="search-icon" aria-hidden="true">⌕</span>
-          <span class="sr-only">Search by event, venue, or organizer</span>
-          <input type="search" [formControl]="searchControl" placeholder="Search event, venue, or organizer" />
-          @if (searchControl.value) {
-            <button type="button" aria-label="Clear search" (click)="searchControl.setValue('')">×</button>
-          }
-        </label>
+        <div class="toolbar-controls">
+          <div class="sort-control">
+            <label for="event-sort-select">Sort by</label>
+            <select
+              id="event-sort-select"
+              [value]="sortField()"
+              (change)="setSortField($any($event.target).value)"
+            >
+              <option value="submitted_at">Submitted date</option>
+              <option value="starts_at">Event date</option>
+              <option value="name">Event name</option>
+              <option value="organizer">Organizer</option>
+              <option value="registrations">Registrations</option>
+              <option value="approval">Approval status</option>
+            </select>
+            <button
+              type="button"
+              class="sort-dir-btn"
+              (click)="toggleSortDir()"
+              [attr.aria-label]="sortDir() === 'asc' ? 'Sort ascending' : 'Sort descending'"
+            >
+              {{ sortDir() === 'asc' ? '↑ Asc' : '↓ Desc' }}
+            </button>
+          </div>
+          <label class="search-box">
+            <span class="search-icon" aria-hidden="true">⌕</span>
+            <span class="sr-only">Search by event, venue, or organizer</span>
+            <input type="search" [formControl]="searchControl" placeholder="Search event, venue, or organizer" />
+            @if (searchControl.value) {
+              <button type="button" aria-label="Clear search" (click)="searchControl.setValue('')">×</button>
+            }
+          </label>
+        </div>
       </div>
 
       @if (filteredEvents().length) {
@@ -116,7 +148,7 @@
                   </td>
                   <td>
                     <div class="date-cell">
-                      <strong>{{ event.organizer_name }}</strong>
+                      <a class="organizer-link" [routerLink]="['/admin/users', event.organizer_id]">{{ event.organizer_name }}</a>
                       <small>{{ event.organizer_email }}</small>
                     </div>
                   </td>
@@ -144,6 +176,13 @@
                       {{ event.approval_status === 'Pending' ? 'Review' : 'View' }}
                       <span aria-hidden="true">→</span>
                     </button>
+                    <button
+                      type="button"
+                      class="button button-danger"
+                      (click)="openDeleteConfirm(event)"
+                    >
+                      Delete
+                    </button>
                   </td>
                 </tr>
               }
@@ -152,7 +191,7 @@
         </div>
       } @else {
         <div class="empty-state">
-          <span aria-hidden="true">{{ activeTab() === 'Pending' ? '✓' : '⌕' }}</span>
+          <span aria-hidden="true">{{ eventsLoaded() && activeTab() === 'Pending' ? '✓' : '⌕' }}</span>
           <h3>
             @if (!eventsLoaded()) {
               Loading events…
@@ -164,13 +203,15 @@
               No {{ activeTab() === 'All' ? '' : activeTab().toLowerCase() }} events
             }
           </h3>
-          <p>
-            {{
-              activeTab() === 'Pending' && !searchControl.value
-                ? 'New organizer submissions will appear here for review.'
-                : 'Try a different search or status tab.'
-            }}
-          </p>
+          @if (eventsLoaded()) {
+            <p>
+              {{
+                activeTab() === 'Pending' && !searchControl.value
+                  ? 'New organizer submissions will appear here for review.'
+                  : 'Try a different search or status tab.'
+              }}
+            </p>
+          }
         </div>
       }
     </section>
@@ -204,6 +245,9 @@
         @if (event.reviewed_at) {
           <small>Last reviewed {{ event.reviewed_at | date: 'MMM d, y, h:mm a' }}</small>
         }
+        <a class="organizer-link preview-link" [routerLink]="['/events', event.id]" target="_blank" rel="noopener">
+          Open full preview ↗
+        </a>
       </div>
 
       <dl class="detail-list">
@@ -217,7 +261,10 @@
         </div>
         <div>
           <dt>Organizer</dt>
-          <dd>{{ event.organizer_name }} · {{ event.organizer_email }}</dd>
+          <dd>
+            <a class="organizer-link" [routerLink]="['/admin/users', event.organizer_id]">{{ event.organizer_name }}</a>
+            · {{ event.organizer_email }}
+          </dd>
         </div>
         <div>
           <dt>Starts</dt>
@@ -241,23 +288,26 @@
         <div class="edit-alert" role="alert">{{ reviewError() }}</div>
       }
 
-      <div class="edit-form">
-        <div class="form-group">
-          <label for="review-notes">
-            Notes for the organizer
-            <span class="field-hint">(required when rejecting)</span>
-          </label>
-          <textarea
-            id="review-notes"
-            rows="3"
-            [formControl]="reviewNotes"
-            placeholder="e.g. Please confirm the venue booking and adjust the end time."
-          ></textarea>
-        </div>
-      </div>
-
       <div class="edit-dialog-actions">
         <button class="button button-secondary" type="button" (click)="closeReview()">Cancel</button>
+        @if (event.approval_status !== 'Rejected' || event.is_archived) {
+          <button
+            class="button button-secondary"
+            type="button"
+            [disabled]="archiving() || submittingDecision() !== null"
+            (click)="toggleArchive()"
+          >
+            {{
+              archiving()
+                ? event.is_archived
+                  ? 'Unarchiving…'
+                  : 'Archiving…'
+                : event.is_archived
+                  ? 'Unarchive'
+                  : 'Archive'
+            }}
+          </button>
+        }
         <button
           class="button button-danger"
           type="button"
@@ -273,6 +323,43 @@
           (click)="submitReview('APPROVED')"
         >
           {{ submittingDecision() === 'APPROVED' ? 'Approving…' : 'Approve' }}
+        </button>
+      </div>
+    </section>
+  </div>
+}
+
+@if (deletingEvent(); as event) {
+  <div class="dialog-backdrop" (click)="closeDeleteConfirm()" (keydown.escape)="closeDeleteConfirm()" tabindex="-1">
+    <section
+      class="edit-dialog review-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="delete-event-title"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="edit-dialog-header">
+        <div>
+          <p class="eyebrow">PERMANENT DELETE</p>
+          <h2 id="delete-event-title">Delete "{{ event.name }}"?</h2>
+          <p class="dialog-subtitle">
+            This cannot be undone. The event, all checkpoints, tickets, attendance logs, and issued certificates will be permanently removed.
+          </p>
+        </div>
+        <button class="close-dialog" type="button" aria-label="Close" (click)="closeDeleteConfirm()">×</button>
+      </div>
+      @if (deleteError()) {
+        <div class="edit-alert" role="alert">{{ deleteError() }}</div>
+      }
+      <div class="edit-dialog-actions">
+        <button class="button button-secondary" type="button" (click)="closeDeleteConfirm()">Cancel</button>
+        <button
+          class="button button-danger"
+          type="button"
+          [disabled]="deleting()"
+          (click)="confirmHardDelete()"
+        >
+          {{ deleting() ? 'Deleting…' : 'Delete permanently' }}
         </button>
       </div>
     </section>

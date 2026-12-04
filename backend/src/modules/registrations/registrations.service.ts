@@ -5,10 +5,12 @@ import {
   ConflictException,
   ForbiddenException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { Prisma, TicketStatus, type Event, type Ticket } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { UserSummaryDto } from '../auth/auth.service.js';
+import { MailService } from '../mail/mail.service.js';
 import { generateTicketCode } from '../../common/ticket-code.js';
 import {
   canViewTicket,
@@ -40,6 +42,7 @@ export interface TicketProfileDto {
   firstName: string;
   lastName: string;
   email: string;
+  avatarUrl?: string;
   phoneNumber: string;
   role: string;
   status: string;
@@ -66,13 +69,17 @@ export interface AttendeeRsvpDto {
   category: 'CONFERENCE' | 'HACKATHON' | 'WORKSHOP' | 'EXPO';
   categoryLabel: string;
   description: string;
+  archivedAt?: string | null;
 }
 
 @Injectable()
 export class RegistrationsService {
   private readonly logger = new Logger(RegistrationsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly mailService?: MailService,
+  ) {}
 
   async create(
     dto: CreateRegistrationDto,
@@ -97,6 +104,12 @@ export class RegistrationsService {
       throw new NotFoundException(`Event with ID '${dto.eventId}' not found`);
     }
 
+    if (event.archivedAt) {
+      throw new BadRequestException(
+        'This event has been archived and is no longer accepting RSVPs',
+      );
+    }
+
     const studentId = dto.studentId?.trim() || null;
     if (event.requireStudentId && !studentId) {
       throw new BadRequestException(
@@ -107,7 +120,7 @@ export class RegistrationsService {
     const existing = await this.prisma.ticket.findUnique({
       where: { eventId_email: { eventId: dto.eventId, email: dto.email } },
     });
-    if (existing) {
+    if (existing && existing.status !== TicketStatus.CANCELLED) {
       throw new ConflictException('This email is already registered for this event');
     }
 
@@ -128,41 +141,96 @@ export class RegistrationsService {
     const firstName = nameParts[0] || 'Attendee';
     const lastName = nameParts.slice(1).join(' ') || 'Delegate';
 
-    const ticket = await this.createTicketWithUniqueCode((ticketCode) => ({
-      eventId: dto.eventId,
-      userId: dto.userId || null,
-      firstName,
-      lastName,
-      email: dto.email,
-      studentId,
-      ticketType: 'STUDENT',
-      ticketCode,
-      // The QR encodes this exact value.
-      qrPayload: ticketCode,
-    }));
+    const ticket = existing
+      ? await this.prisma.ticket.update({
+          where: { id: existing.id },
+          data: {
+            status: TicketStatus.REGISTERED,
+            userId: dto.userId || existing.userId,
+            firstName,
+            lastName,
+            studentId,
+            firstScannedAt: null,
+          },
+        })
+      : await this.createTicketWithUniqueCode((ticketCode) => ({
+          eventId: dto.eventId,
+          userId: dto.userId || null,
+          firstName,
+          lastName,
+          email: dto.email,
+          studentId,
+          ticketType: 'STUDENT',
+          ticketCode,
+          // The QR encodes this exact value.
+          qrPayload: ticketCode,
+        }));
+
+    const attendeeName = `${firstName} ${lastName}`.trim();
+    if (this.mailService?.sendTicketConfirmation) {
+      try {
+        const mailResult = await this.mailService.sendTicketConfirmation(
+          dto.email,
+          {
+            attendeeName,
+            eventTitle: event.title || 'Event',
+            ticketCode: ticket.ticketCode,
+            qrPayload: ticket.qrPayload,
+            venueName: event.venueName || 'TBA',
+            startDate: this.formatEventStartDate(event.startDate),
+          },
+        );
+        if (!mailResult.success) {
+          this.logger.warn(
+            `Failed to send ticket confirmation to ${dto.email}: ${mailResult.error ?? 'Unknown error'}`,
+          );
+        }
+      } catch (err) {
+        this.logger.warn(
+          `Failed to send ticket confirmation to ${dto.email}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
 
     return {
       ticketCode: ticket.ticketCode,
       qrPayload: ticket.qrPayload,
-      attendeeName: `${firstName} ${lastName}`.trim(),
+      attendeeName,
       eventId: ticket.eventId,
       status: ticket.status,
     };
+  }
+
+  private formatEventStartDate(startDate?: Date | string | null): string {
+    if (!startDate) return 'TBA';
+    const parsed = startDate instanceof Date ? startDate : new Date(startDate);
+    if (Number.isNaN(parsed.getTime())) return 'TBA';
+    return parsed.toLocaleString('en-US', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
   }
 
   async findForUser(user: UserSummaryDto): Promise<TicketProfileDto> {
     const ticket = await this.prisma.ticket.findFirst({
       where: {
         OR: [{ userId: user.id }, { email: user.email }],
+        status: { not: TicketStatus.CANCELLED },
+        event: { deletedAt: null },
       },
       include: {
         event: { select: { title: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
+    const account = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { avatarUrl: true },
+    });
+    const avatarUrl = account?.avatarUrl ?? undefined;
 
     if (ticket) {
-      return this.toTicketProfile(ticket);
+      return this.toTicketProfile(ticket, avatarUrl);
     }
 
     const nameParts = user.fullName.split(' ');
@@ -173,6 +241,7 @@ export class RegistrationsService {
       firstName: nameParts[0] ?? '',
       lastName: nameParts.slice(1).join(' '),
       email: user.email,
+      avatarUrl,
       phoneNumber: '',
       role: user.role,
       status: 'PENDING',
@@ -187,6 +256,8 @@ export class RegistrationsService {
     const tickets = await this.prisma.ticket.findMany({
       where: {
         OR: [{ userId: user.id }, { email: user.email }],
+        status: { not: TicketStatus.CANCELLED },
+        event: { deletedAt: null },
       },
       include: {
         event: true,
@@ -219,6 +290,10 @@ export class RegistrationsService {
 
     if (ticket.status === TicketStatus.CANCELLED) {
       throw new BadRequestException('This registration is already cancelled');
+    }
+
+    if (ticket.event.archivedAt) {
+      throw new BadRequestException('Cannot cancel RSVP for an archived event');
     }
 
     const updated = await this.prisma.ticket.update({
@@ -301,6 +376,7 @@ export class RegistrationsService {
       where: { ticketCode },
       include: {
         event: { select: { title: true, organizerId: true } },
+        user: { select: { avatarUrl: true } },
       },
     });
 
@@ -365,11 +441,16 @@ export class RegistrationsService {
       category,
       categoryLabel,
       description: event.description ?? '',
+      archivedAt: event.archivedAt?.toISOString() ?? null,
     };
   }
 
-  private toTicketProfile(
-    ticket: Ticket & { event: { title: string } | null },
+    private toTicketProfile(
+    ticket: Ticket & {
+      event: { title: string } | null;
+      user?: { avatarUrl: string | null } | null;
+    },
+    avatarUrl?: string,
   ): TicketProfileDto {
     return {
       id: ticket.id,
@@ -378,6 +459,7 @@ export class RegistrationsService {
       firstName: ticket.firstName,
       lastName: ticket.lastName,
       email: ticket.email,
+      avatarUrl: avatarUrl ?? ticket.user?.avatarUrl ?? undefined,
       phoneNumber: '',
       role: 'ATTENDEE',
       status: 'ACTIVE',

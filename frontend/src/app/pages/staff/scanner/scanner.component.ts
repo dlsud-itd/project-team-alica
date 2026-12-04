@@ -159,6 +159,7 @@ export class Scanner implements OnInit, OnDestroy {
   private lastCodeAt = 0;
   private resultTimer: ReturnType<typeof setTimeout> | undefined;
   private debounceNoticeTimer: ReturnType<typeof setTimeout> | undefined;
+  private scanErrorTimer: ReturnType<typeof setTimeout> | undefined;
 
   // Face scanning state & loop
   private faceScanInterval: ReturnType<typeof setInterval> | undefined;
@@ -191,6 +192,7 @@ export class Scanner implements OnInit, OnDestroy {
     this.camera.stop();
     clearTimeout(this.resultTimer);
     clearTimeout(this.debounceNoticeTimer);
+    clearTimeout(this.scanErrorTimer);
     clearInterval(this.clock);
   }
 
@@ -352,7 +354,7 @@ export class Scanner implements OnInit, OnDestroy {
 
   private async checkFaceInFrame(): Promise<void> {
     if (this.scanMode() === 'qr') return;
-    if (this.processing() || this.result() || this.faceScanningBusy) return;
+    if (this.processing() || this.result() || this.faceScanningBusy || this.scanError()) return;
 
     const now = Date.now();
     if (now - this.lastFaceScanAt < this.FACE_SCAN_DEBOUNCE_MS) return;
@@ -441,6 +443,7 @@ export class Scanner implements OnInit, OnDestroy {
     if (this.processing()) return;
 
     this.dismissResult();
+    clearTimeout(this.scanErrorTimer);
     this.scanError.set('');
     this.processing.set(true);
 
@@ -470,6 +473,10 @@ export class Scanner implements OnInit, OnDestroy {
           this.scanError.set(
             'Face verification failed. Please try again or scan the attendee’s QR pass.',
           );
+          clearTimeout(this.scanErrorTimer);
+          this.scanErrorTimer = setTimeout(() => {
+            this.scanError.set('');
+          }, 2000);
           this.diagnostics.error('api', 'Face scan request errored', {
             boothId: station.id,
             error: err instanceof Error ? err.message : String(err),
@@ -488,6 +495,7 @@ export class Scanner implements OnInit, OnDestroy {
     if (!ticketCode || this.processing()) return;
 
     this.dismissResult();
+    clearTimeout(this.scanErrorTimer);
     this.scanError.set('');
     this.processing.set(true);
 

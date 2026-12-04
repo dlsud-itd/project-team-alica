@@ -1,0 +1,72 @@
+@if (boothGroups().length > 0 || showEmpty()) {
+  <section class="details-section booths-section" aria-labelledby="booths-heading">
+    <div class="section-header-row">
+      <h2 id="booths-heading" class="section-title">Booths</h2>
+      @if (manageLink(); as link) {
+        <a class="btn-section-manage" [routerLink]="link">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" aria-hidden="true">
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+            <circle cx="12" cy="10" r="3"></circle>
+          </svg>
+          <span>Manage in Stations</span>
+        </a>
+      }
+    </div>
+
+    @if (boothGroups().length === 0) {
+      <div class="empty-section-state">
+        <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+          <polyline points="9 22 9 12 15 12 15 22"></polyline>
+        </svg>
+        <p class="empty-title">No booths yet</p>
+        <p class="empty-subtitle">Add exhibitor or activity booths in Stations to display them on your event page.</p>
+        @if (manageLink(); as link) {
+          <a class="btn-secondary btn-sm" [routerLink]="link">Manage in Stations</a>
+        }
+      </div>
+    } @else {
+      <ul class="booths-grid" role="list">
+        @for (group of boothGroups(); track group.booth.id) {
+          <li class="booth-card">
+            <div class="booth-card-top">
+              <h3 class="booth-name">{{ group.booth.name }}</h3>
+              @if (group.booth.requireMainEntry) {
+                <span class="booth-rule-tag">Requires gate entry</span>
+              }
+            </div>
+
+            @if (group.booth.location) {
+              <p class="booth-location">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="loc-pin" aria-hidden="true">
+                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                  <circle cx="12" cy="10" r="3"></circle>
+                </svg>
+                <span>{{ group.booth.location }}</span>
+              </p>
+            }
+
+            @if (group.children.length > 0) {
+              <ul class="sub-booths-list" role="list" [attr.aria-label]="'Sub-booths under ' + group.booth.name">
+                @for (child of group.children; track child.id) {
+                  <li class="sub-booth-item">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="sub-icon" aria-hidden="true">
+                      <polyline points="15 10 20 15 15 20"></polyline>
+                      <path d="M4 4v7a4 4 0 0 0 4 4h12"></path>
+                    </svg>
+                    <div class="sub-booth-copy">
+                      <span class="sub-booth-name">{{ child.name }}</span>
+                      @if (child.location) {
+                        <span class="sub-booth-location">{{ child.location }}</span>
+                      }
+                    </div>
+                  </li>
+                }
+              </ul>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </section>
+}

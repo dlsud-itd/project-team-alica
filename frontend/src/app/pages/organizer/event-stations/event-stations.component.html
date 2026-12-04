@@ -24,6 +24,17 @@
           (input)="formLocation.set($any($event.target).value)"
         />
       </label>
+      <label class="station-field">
+        <span>Short Address <em>(optional)</em></span>
+        <input
+          type="text"
+          class="sub-input"
+          maxlength="160"
+          placeholder="e.g. East Wing, 2nd Floor"
+          [value]="formShortAddress()"
+          (input)="formShortAddress.set($any($event.target).value)"
+        />
+      </label>
       @if (formTypeEditable()) {
         <label class="station-field">
           <span>Type</span>
@@ -62,6 +73,16 @@
       } @else if (form()?.mode !== 'create' && formType() !== 'MAIN_ENTRY') {
         <p class="station-note">Entry rule follows the parent booth.</p>
       }
+      @if (formShowsCertificationRule()) {
+        <label class="booth-check">
+          <input
+            type="checkbox"
+            [checked]="formRequiredForCertification()"
+            (change)="formRequiredForCertification.set($any($event.target).checked)"
+          />
+          Required for Certification
+        </label>
+      }
     </fieldset>
 
     @if (formError()) {
@@ -99,6 +120,11 @@
   <span class="station-tags">
     @if (station.type === 'BOOTH' || station.type === 'SESSION') {
       <span class="pass-tag">Passport stamp</span>
+      @if (station.requiredForCertification) {
+        <span class="rule-tag rule-tag--cert-required">Required for Certification</span>
+      } @else {
+        <span class="rule-tag rule-tag--cert-optional">Optional</span>
+      }
     }
     <span class="rule-tag">{{ station.allowMultipleScans ? 'Repeat scans' : 'One scan' }}</span>
     @if (station.requireMainEntry) {

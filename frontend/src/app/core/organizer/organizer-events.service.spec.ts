@@ -20,7 +20,6 @@ const EVENT: OrganizerEvent = {
   description: '',
   allow_walk_ins: false,
   approval_status: 'Approved',
-  review_notes: null,
   reviewed_at: null,
   submitted_at: '2026-10-01T00:00:00.000Z',
 };
@@ -210,6 +209,23 @@ describe('OrganizerEventsService', () => {
     expect(service.registrants()).toEqual([]);
   });
 
+  it('should resubmit a rejected event and update local state', () => {
+    service.loadEvents().subscribe();
+    httpMock.expectOne(`${API}/mine`).flush({
+      success: true,
+      data: [{ ...EVENT, approval_status: 'Rejected' }],
+    });
+
+    service.resubmitEvent('evt-1').subscribe((res) => {
+      expect(res.approval_status).toBe('Pending');
+    });
+    const req = httpMock.expectOne(`${API}/evt-1/resubmit`);
+    expect(req.request.method).toBe('PATCH');
+    req.flush({ success: true, data: { ...EVENT, approval_status: 'Pending' } });
+
+    expect(service.events()[0].approval_status).toBe('Pending');
+  });
+
   it('should load live overview, checkpoints, record scan, and export csv', () => {
     service.loadLiveOverview('evt-1').subscribe((res) => {
       expect(res.name).toBe('Tech Summit');
@@ -262,5 +278,24 @@ describe('OrganizerEventsService', () => {
     const delReq = httpMock.expectOne(`${API}/evt-1/organizers/usr-co`);
     expect(delReq.request.method).toBe('DELETE');
     delReq.flush({ success: true });
+  });
+
+  it('should clear events, registrants, progress, and eventsLoaded on reset', () => {
+    service.loadEvents().subscribe();
+    httpMock.expectOne(`${API}/mine`).flush({ success: true, data: [EVENT] });
+    service.loadRegistrants('evt-1').subscribe();
+    httpMock.expectOne(`${API}/evt-1/registrants`).flush({ success: true, data: [REGISTRANT] });
+
+    expect(service.eventsLoaded()).toBe(true);
+    expect(service.events().length).toBe(1);
+    expect(service.registrants().length).toBe(1);
+
+    service.reset();
+
+    expect(service.eventsLoaded()).toBe(false);
+    expect(service.events()).toEqual([]);
+    expect(service.registrants()).toEqual([]);
+    expect(service.progressByTicket()).toEqual({});
+    expect(service.error()).toBe('');
   });
 });

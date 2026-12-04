@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import { randomInt } from 'node:crypto';
@@ -35,6 +36,7 @@ import {
   FACE_MATCH_THRESHOLD,
 } from '../checkpoints/checkpoints.service.js';
 import { GuestInvitationMailer } from './guest-invitation-mailer.service.js';
+import { CertificatesService } from '../certificates/certificates.service.js';
 import { generateTicketCode } from '../../common/ticket-code.js';
 import {
   normalizeCategoryName,
@@ -46,6 +48,15 @@ const MAX_GUEST_ROWS = 5000;
 const DEFAULT_GUEST_AFFILIATION = 'Guest / Imported Attendee';
 const TEMP_PASSWORD_ALPHABET =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+
+const ORGANIZER_EVENT_INCLUDE = {
+  organizer: { select: { id: true, email: true, fullName: true, affiliation: true } },
+  organizers: {
+    include: {
+      user: { select: { id: true, email: true, fullName: true, affiliation: true } },
+    },
+  },
+} satisfies Prisma.EventInclude;
 
 export interface GuestImportFile {
   originalname: string;
@@ -89,7 +100,7 @@ export interface GuestImportResult {
     fullName: string;
     ticketId: string;
     ticketCode: string;
-    emailStatus: 'SENT' | 'FAILED';
+    emailStatus: 'SENT' | 'FAILED' | 'SKIPPED';
   }>;
   skipped: Array<{ row: number; email?: string; reason: string }>;
   emailFailures: string[];
@@ -122,10 +133,12 @@ export interface EventResponseDto {
   registeredUserIds?: string[];
   bannerImageUrl?: string | null;
   requireStudentId: boolean;
+  endDateIso?: string;
 }
 
 export interface EventScheduleItemDto {
   id: string;
+  day?: number;
   time: string;
   title: string;
   description: string;
@@ -160,13 +173,16 @@ export interface EventDetailResponseDto extends EventResponseDto {
   scheduleDateLabel: string;
   startDateIso: string;
   endDateIso: string;
+  archivedAt?: string | null;
   checkpoints: {
     id: string;
     name: string;
     location: string | null;
     type: string;
+    parentId: string | null;
     allowMultipleScans: boolean;
     requireMainEntry: boolean;
+    requiredForCertification: boolean;
   }[];
   schedule: EventScheduleItemDto[];
   speakers: EventSpeakerDto[];
@@ -190,10 +206,11 @@ export interface OrganizerEventDto {
   description: string;
   allow_walk_ins: boolean;
   approval_status: ApprovalStatusLabel;
-  review_notes: string | null;
   reviewed_at: string | null;
   submitted_at: string;
   is_private?: boolean;
+  is_archived?: boolean;
+  archived_at?: string | null;
   category?: string;
   category_label?: string;
   tags?: string[];
@@ -266,6 +283,7 @@ export interface EventCheckpointDto {
   type: string;
   allowMultipleScans: boolean;
   requireMainEntry: boolean;
+  requiredForCertification: boolean;
   cooldownSeconds: number;
   eventId: string;
   eventName: string;
@@ -335,7 +353,7 @@ export class UpdateEventDto {
   is_private?: boolean;
   category?: string;
   tags?: string[];
-  banner_image_url?: string;
+  banner_image_url?: string | null;
   schedule?: EventScheduleItemDto[];
   speakers?: CreateEventSpeakerDto[];
   organizerEmails?: string[];
@@ -375,6 +393,7 @@ export interface CreateEventBoothDto {
   location?: string;
   allowMultipleScans?: boolean;
   requireMainEntry?: boolean;
+  requiredForCertification?: boolean;
 }
 
 export interface CreateEventStaffAssignmentDto {
@@ -395,7 +414,7 @@ export class CreateEventDto {
   is_private?: boolean;
   category?: string;
   tags?: string[];
-  banner_image_url?: string;
+  banner_image_url?: string | null;
   schedule?: EventScheduleItemDto[];
   speakers?: CreateEventSpeakerDto[];
   organizerEmails?: string[];
@@ -406,7 +425,6 @@ export class CreateEventDto {
 
 export class ReviewEventDto {
   decision!: 'APPROVED' | 'REJECTED';
-  notes?: string;
 }
 
 const REGISTRANT_STATUS_LABELS: Record<TicketStatus, RegistrantStatus> = {
@@ -437,6 +455,7 @@ export class EventsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly invitationMailer: GuestInvitationMailer,
+    @Optional() private readonly certificatesService?: CertificatesService,
   ) {}
 
   async previewGuestFile(
@@ -551,11 +570,18 @@ export class EventsService {
               mode: 'insensitive',
             },
           },
-          select: { email: true },
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            studentId: true,
+            contactNumber: true,
+            affiliation: true,
+          },
         })
       : [];
-    const existingEmails = new Set(
-      existingUsers.map((existing) => existing.email.toLowerCase()),
+    const existingUserMap = new Map(
+      existingUsers.map((existing) => [existing.email.toLowerCase(), existing]),
     );
     const existingTickets = candidates.length
       ? await this.prisma.ticket.findMany({
@@ -565,6 +591,7 @@ export class EventsService {
               in: candidates.map((guest) => guest.email),
               mode: 'insensitive',
             },
+            status: { not: TicketStatus.CANCELLED },
           },
           select: { email: true },
         })
@@ -577,30 +604,97 @@ export class EventsService {
     });
     if (
       (event.capacity === null || activeRegistrations < event.capacity) &&
-      candidates.some(
-        (guest) =>
-          !existingEmails.has(guest.email) &&
-          !registeredEmails.has(guest.email),
-      )
+      candidates.some((guest) => !registeredEmails.has(guest.email))
     ) {
       await this.invitationMailer.assertConfigured();
     }
     const usedPasswords = new Set<string>();
 
     for (const guest of candidates) {
-      if (existingEmails.has(guest.email)) {
-        result.skipped.push({
-          row: guest.row,
-          email: guest.email,
-          reason: 'email_already_registered',
-        });
-        continue;
-      }
       if (registeredEmails.has(guest.email)) {
         result.skipped.push({
           row: guest.row,
           email: guest.email,
           reason: 'email_already_registered_for_event',
+        });
+        continue;
+      }
+      if (event.capacity !== null && activeRegistrations >= event.capacity) {
+        result.skipped.push({
+          row: guest.row,
+          email: guest.email,
+          reason: 'event_capacity_reached',
+        });
+        continue;
+      }
+
+      const existingUser = existingUserMap.get(guest.email);
+      if (existingUser) {
+        // User already has an account: register them as an attendee and email their event QR ticket.
+        const ticketCode = generateTicketCode();
+        let ticket: { id: string; ticketCode: string; qrPayload: string };
+        try {
+          ticket = await this.prisma.ticket.create({
+            data: {
+              event: { connect: { id: eventId } },
+              user: { connect: { id: existingUser.id } },
+              firstName: guest.firstName || existingUser.fullName.split(' ')[0] || '',
+              lastName: guest.lastName || existingUser.fullName.split(' ').slice(1).join(' ') || '',
+              email: existingUser.email,
+              studentId: guest.studentId || existingUser.studentId || null,
+              contactNumber: guest.contactNumber || existingUser.contactNumber || null,
+              affiliation: guest.affiliation || existingUser.affiliation || DEFAULT_GUEST_AFFILIATION,
+              ticketType: TicketType.REGULAR,
+              ticketCode,
+              qrPayload: ticketCode,
+              status: TicketStatus.REGISTERED,
+            },
+            select: { id: true, ticketCode: true, qrPayload: true },
+          });
+        } catch (error) {
+          if (
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === 'P2002'
+          ) {
+            result.skipped.push({
+              row: guest.row,
+              email: guest.email,
+              reason: 'email_or_registration_already_exists',
+            });
+            continue;
+          }
+          throw error;
+        }
+
+        activeRegistrations += 1;
+        registeredEmails.add(guest.email);
+
+        let emailStatus: 'SENT' | 'FAILED' = 'SENT';
+        try {
+          await this.invitationMailer.sendInvitation({
+            eventTitle: event.title,
+            email: existingUser.email,
+            fullName: existingUser.fullName,
+            ticketCode: ticket.ticketCode,
+            qrPayload: ticket.qrPayload,
+          });
+        } catch (error) {
+          emailStatus = 'FAILED';
+          result.emailFailures.push(existingUser.email);
+          this.logger.warn(
+            `Guest invitation email failed for ${existingUser.email}: ${
+              error instanceof Error ? error.message : 'Unknown mail error'
+            }`,
+          );
+        }
+
+        result.created.push({
+          id: existingUser.id,
+          email: existingUser.email,
+          fullName: existingUser.fullName,
+          ticketId: ticket.id,
+          ticketCode: ticket.ticketCode,
+          emailStatus,
         });
         continue;
       }
@@ -621,7 +715,7 @@ export class EventsService {
         id: string;
         email: string;
         fullName: string;
-        tickets: Array<{ id: string; ticketCode: string }>;
+        tickets: Array<{ id: string; ticketCode: string; qrPayload?: string }>;
       };
       try {
         account = await this.prisma.user.create({
@@ -657,7 +751,7 @@ export class EventsService {
             id: true,
             email: true,
             fullName: true,
-            tickets: { select: { id: true, ticketCode: true } },
+            tickets: { select: { id: true, ticketCode: true, qrPayload: true } },
           },
         });
       } catch (error) {
@@ -690,6 +784,7 @@ export class EventsService {
           fullName: account.fullName,
           temporaryPassword,
           ticketCode: ticket.ticketCode,
+          qrPayload: ticket.qrPayload,
         });
       } catch (error) {
         emailStatus = 'FAILED';
@@ -959,14 +1054,17 @@ export class EventsService {
     return { guests, skipped };
   }
 
-  /** Public listing: only active, admin-approved events. */
+  /** Public listing: only active, unarchived, non-ended, admin-approved events. */
   async findAll(): Promise<EventResponseDto[]> {
+    const now = new Date();
     const events = await this.prisma.event.findMany({
       where: {
         isActive: true,
+        archivedAt: null,
         deletedAt: null,
         approvalStatus: EventApprovalStatus.APPROVED,
         isPrivate: false,
+        endDate: { gte: now },
       },
       include: {
         organizer: {
@@ -1057,6 +1155,7 @@ export class EventsService {
         tags: ev.tags ?? [],
         bannerImageUrl: ev.bannerImageUrl ?? null,
         requireStudentId: ev.requireStudentId,
+        endDateIso: ev.endDate.toISOString(),
       };
     });
   }
@@ -1090,8 +1189,10 @@ export class EventsService {
             name: true,
             location: true,
             type: true,
+            parentId: true,
             allowMultipleScans: true,
             requireMainEntry: true,
+            requiredForCertification: true,
           },
         },
       },
@@ -1102,7 +1203,12 @@ export class EventsService {
       (viewer.role === 'ADMIN' ||
         ev?.organizerId === viewer.id ||
         !!ev?.organizers?.some((o) => o.userId === viewer.id));
-    if (!ev || (ev.approvalStatus !== EventApprovalStatus.APPROVED && !canPreview)) {
+    if (
+      !ev ||
+      ((ev.approvalStatus !== EventApprovalStatus.APPROVED ||
+        ev.archivedAt != null) &&
+        !canPreview)
+    ) {
       throw new NotFoundException(`Event '${idOrSlug}' not found`);
     }
 
@@ -1147,10 +1253,19 @@ export class EventsService {
       year: 'numeric',
     });
 
-    const scheduleDateLabel = start.toLocaleDateString('en-US', {
-      month: 'long',
-      day: 'numeric',
-    });
+    const sameDay =
+      start.getFullYear() === end.getFullYear() &&
+      start.getMonth() === end.getMonth() &&
+      start.getDate() === end.getDate();
+
+    const scheduleDateLabel = sameDay
+      ? start.toLocaleDateString('en-US', {
+          month: 'long',
+          day: 'numeric',
+        })
+      : start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear()
+        ? `${start.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} – ${end.getDate()}`
+        : `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
 
     const timeLabel = `${start.toLocaleTimeString('en-US', {
       hour: 'numeric',
@@ -1171,7 +1286,7 @@ export class EventsService {
       ev.checkpoints.length > 1 ? 'Multi-stop Checks' : 'Single Gate Entry';
 
     const schedule =
-      ev.schedule && Array.isArray(ev.schedule) && (ev.schedule as any[]).length > 0
+      ev.schedule !== null && ev.schedule !== undefined && Array.isArray(ev.schedule)
         ? (ev.schedule as unknown as EventScheduleItemDto[])
         : this.buildScheduleTimeline(ev);
     const speakers = this.buildFeaturedSpeakers(ev);
@@ -1205,13 +1320,16 @@ export class EventsService {
       scheduleDateLabel,
       startDateIso: ev.startDate.toISOString(),
       endDateIso: ev.endDate.toISOString(),
+      archivedAt: ev.archivedAt?.toISOString() ?? null,
       checkpoints: ev.checkpoints.map((c) => ({
         id: c.id,
         name: c.name,
         location: c.location,
         type: c.type,
+        parentId: c.parentId ?? null,
         allowMultipleScans: c.allowMultipleScans,
         requireMainEntry: c.requireMainEntry,
+        requiredForCertification: Boolean(c.requiredForCertification),
       })),
       schedule,
       speakers,
@@ -1248,7 +1366,7 @@ export class EventsService {
           id: 'sch-devcon-3',
           time: '01:00 PM',
           title: 'UX & Frontend Design Studio',
-          description: 'Interactive hand-on wireframing workshop',
+          description: 'Interactive hands-on wireframing workshop',
           type: 'WORKSHOP',
           location: 'Function Room 4',
           checkpointId: 'chk-devcon-workshop',
@@ -1386,13 +1504,13 @@ export class EventsService {
   private buildFeaturedSpeakers(ev: {
     slug: string;
     speakers?: any;
-    organizer?: { fullName: string; affiliation: string | null };
+    organizer?: { fullName: string; affiliation?: string | null };
   }): EventSpeakerDto[] {
-    if (ev.speakers && Array.isArray(ev.speakers) && ev.speakers.length > 0) {
+    if (ev.speakers !== null && ev.speakers !== undefined && Array.isArray(ev.speakers)) {
       return (ev.speakers as any[]).map((s, idx) => ({
         id: s.id || `spk-${idx + 1}`,
         name: s.name,
-        role: s.role || 'Keynote Speaker',
+        role: s.role || '',
         company: s.company || '',
         avatarUrl: s.avatarUrl,
         topic: s.topic,
@@ -1754,6 +1872,7 @@ export class EventsService {
             type: CheckpointType.BOOTH,
             allowMultipleScans: booth.allowMultipleScans ?? true,
             requireMainEntry: booth.requireMainEntry ?? false,
+            requiredForCertification: booth.requiredForCertification ?? false,
           },
         });
         checkpointMap.set(boothName.toLowerCase(), createdBooth);
@@ -1863,6 +1982,22 @@ export class EventsService {
     this.logger.log(`Event '${eventId}' soft-deleted by ${user.id}`);
   }
 
+  /** Hard delete (admin only): permanently removes the event and all cascaded data. */
+  async hardDeleteAsAdmin(user: UserSummaryDto, eventId: string): Promise<void> {
+    this.assertAdminRole(user);
+
+    const event = await this.prisma.event.findUnique({
+      where: { id: eventId },
+      select: { id: true },
+    });
+    if (!event) {
+      throw new NotFoundException(`Event with ID '${eventId}' not found`);
+    }
+
+    await this.prisma.event.delete({ where: { id: eventId } });
+    this.logger.log(`Event '${eventId}' permanently deleted by admin ${user.id}`);
+  }
+
   async update(
     user: UserSummaryDto,
     eventId: string,
@@ -1928,7 +2063,6 @@ export class EventsService {
       event.approvalStatus === EventApprovalStatus.REJECTED
     ) {
       data.approvalStatus = EventApprovalStatus.PENDING;
-      data.reviewNotes = null;
       data.reviewedAt = null;
       data.reviewedBy = { disconnect: true };
     }
@@ -2012,14 +2146,7 @@ export class EventsService {
     const updated = await this.prisma.event.update({
       where: { id: eventId },
       data,
-      include: {
-        organizer: { select: { id: true, email: true, fullName: true, affiliation: true } },
-        organizers: {
-          include: {
-            user: { select: { id: true, email: true, fullName: true, affiliation: true } },
-          },
-        },
-      },
+      include: ORGANIZER_EVENT_INCLUDE,
     });
 
     return this.toOrganizerEvent(updated, registrationsCount);
@@ -2062,12 +2189,6 @@ export class EventsService {
         "Decision must be either 'APPROVED' or 'REJECTED'",
       );
     }
-    const notes = dto.notes?.trim() || null;
-    if (dto.decision === 'REJECTED' && !notes) {
-      throw new BadRequestException(
-        'Please provide a reason so the organizer can revise the event',
-      );
-    }
 
     const event = await this.prisma.event.findFirst({
       where: { id: eventId, deletedAt: null },
@@ -2080,7 +2201,6 @@ export class EventsService {
       where: { id: eventId },
       data: {
         approvalStatus: dto.decision,
-        reviewNotes: notes,
         reviewedAt: new Date(),
         reviewedById: user.id,
       },
@@ -2089,6 +2209,63 @@ export class EventsService {
 
     this.logger.log(`Event '${eventId}' ${dto.decision} by ${user.id}`);
     return this.toAdminEvent(updated, updated._count.tickets);
+  }
+
+  async resubmit(
+    user: UserSummaryDto,
+    eventId: string,
+  ): Promise<OrganizerEventDto> {
+    const event = await this.findManageableEvent(user, eventId);
+    if (event.approvalStatus !== EventApprovalStatus.REJECTED) {
+      throw new BadRequestException(
+        'Only rejected events can be resubmitted for review',
+      );
+    }
+
+    const updated = await this.prisma.event.update({
+      where: { id: eventId },
+      data: {
+        approvalStatus: EventApprovalStatus.PENDING,
+        reviewedAt: null,
+        reviewedBy: { disconnect: true },
+      },
+      include: ORGANIZER_EVENT_INCLUDE,
+    });
+
+    const registrationsCount = await this.prisma.ticket.count({
+      where: { eventId, ...ACTIVE_TICKET_FILTER },
+    });
+
+    this.logger.log(`Event '${eventId}' resubmitted for review by ${user.id}`);
+    return this.toOrganizerEvent(updated, registrationsCount);
+  }
+
+  async setArchived(
+    user: UserSummaryDto,
+    eventId: string,
+    archived: boolean,
+  ): Promise<OrganizerEventDto> {
+    const event = await this.findManageableEvent(user, eventId);
+    if (archived && event.approvalStatus === EventApprovalStatus.REJECTED) {
+      throw new BadRequestException(
+        'Rejected events cannot be archived. Resubmit or delete the event instead.',
+      );
+    }
+
+    const updated = await this.prisma.event.update({
+      where: { id: eventId },
+      data: { archivedAt: archived ? new Date() : null },
+      include: ORGANIZER_EVENT_INCLUDE,
+    });
+
+    const registrationsCount = await this.prisma.ticket.count({
+      where: { eventId, ...ACTIVE_TICKET_FILTER },
+    });
+
+    this.logger.log(
+      `Event '${eventId}' ${archived ? 'archived' : 'unarchived'} by ${user.id}`,
+    );
+    return this.toOrganizerEvent(updated, registrationsCount);
   }
 
   async findRegistrants(
@@ -2351,10 +2528,11 @@ export class EventsService {
       allow_walk_ins: ev.allowWalkIns,
       require_student_id: ev.requireStudentId,
       approval_status: APPROVAL_STATUS_LABELS[ev.approvalStatus],
-      review_notes: ev.reviewNotes,
       reviewed_at: ev.reviewedAt?.toISOString() ?? null,
       submitted_at: ev.createdAt.toISOString(),
       is_private: ev.isPrivate,
+      is_archived: ev.archivedAt != null,
+      archived_at: ev.archivedAt?.toISOString() ?? null,
       category: ev.category ? normalizeCategoryName(ev.category) : undefined,
       category_label: ev.category ? normalizeCategoryName(ev.category) : undefined,
       tags: ev.tags ?? [],
@@ -2362,12 +2540,25 @@ export class EventsService {
         ev.bannerImageUrl ??
         (ev.slug ? this.resolveBannerImage(ev.slug, ev.category || 'Conference') : null),
       schedule:
-        (ev.schedule && Array.isArray(ev.schedule) && (ev.schedule as any[]).length > 0)
+        ev.schedule !== null &&
+        ev.schedule !== undefined &&
+        Array.isArray(ev.schedule)
           ? (ev.schedule as unknown as EventScheduleItemDto[])
           : ev.slug
             ? this.buildScheduleTimeline({ slug: ev.slug, checkpoints: (ev as any).checkpoints || [] })
             : undefined,
-      speakers: (ev as any).speakers && Array.isArray((ev as any).speakers) ? (ev as any).speakers : undefined,
+      speakers:
+        (ev as any).speakers !== null &&
+        (ev as any).speakers !== undefined &&
+        Array.isArray((ev as any).speakers)
+          ? (ev as any).speakers
+          : ev.slug
+            ? this.buildFeaturedSpeakers({
+                slug: ev.slug,
+                speakers: null,
+                organizer: ev.organizer,
+              })
+            : undefined,
       ...(organizersList.length > 0 ? { organizers: organizersList } : {}),
     };
   }
@@ -2657,6 +2848,7 @@ export class EventsService {
       type: c.type,
       allowMultipleScans: c.allowMultipleScans,
       requireMainEntry: c.requireMainEntry,
+      requiredForCertification: Boolean(c.requiredForCertification),
       cooldownSeconds: resolveCheckpointCooldownSeconds(c),
       eventId: event.id,
       eventName: event.title,
@@ -2810,6 +3002,14 @@ export class EventsService {
           this.prisma,
           outcome.attendee.ticketCode,
         );
+        if (
+          progress?.certification?.hasRequiredBooths &&
+          progress.certification.eligible
+        ) {
+          await this.certificatesService?.tryAutoIssueForTicketCode(
+            outcome.attendee.ticketCode,
+          );
+        }
       } catch (err) {
         this.logger.debug(`Progress summary unavailable: ${String(err)}`);
       }

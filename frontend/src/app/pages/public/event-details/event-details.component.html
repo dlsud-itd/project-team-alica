@@ -106,29 +106,34 @@
         <!-- Main Column (Left): About, Schedule, Speakers -->
         <main class="main-column">
           <!-- Digital Stamp Card / Event Passport Section -->
-          @if (isPassportVisible() || userProgress()) {
-            <section class="details-section passport-section" id="event_passport_section">
+          @if (!preview() && (isRegistered() || isPassportVisible() || userProgress() || progressLoading() || progressError())) {
+            <section
+              class="details-section passport-section"
+              id="event_passport_section"
+              #passportSection
+            >
               <div class="section-badge-header">
                 <span class="section-eyebrow">DIGITAL STAMP CARD</span>
-                @if (userProgress()?.ticketCode) {
-                  <span class="passport-ticket-badge">Ticket #{{ userProgress()!.ticketCode }}</span>
+                @if (userProgress()?.ticketCode || rsvpSuccess()?.ticketCode) {
+                  <span class="passport-ticket-badge">Ticket #{{ userProgress()?.ticketCode || rsvpSuccess()?.ticketCode }}</span>
                 }
               </div>
               <h2 class="section-title">Event Passport</h2>
               <p class="passport-desc">
-                Collect stamps by visiting checkpoint booths across the venue during the event.
+                Explore all event booths below and collect stamps by scanning at each station.
               </p>
 
-              @if (userProgress(); as progress) {
-                <app-stamp-card
-                  [progress]="progress"
-                  [stamps]="progress.stamps"
-                  [compact]="!isPassportVisible()"
-                />
-              } @else if (progressLoading()) {
+              @if (progressLoading()) {
                 <div class="passport-loading-state">
                   <div class="spinner-small" aria-hidden="true"></div>
-                  <span>Loading your digital stamp card...</span>
+                  <span>Loading booths and your digital stamp card...</span>
+                </div>
+              } @else if (progressError()) {
+                <div class="passport-empty-state" role="alert">
+                  <p>{{ progressError() }}</p>
+                  <button type="button" class="btn-claim-prompt" (click)="loadUserProgress(ev.id)">
+                    Retry
+                  </button>
                 </div>
               } @else if (!auth.isAuthenticated()) {
                 <div class="passport-empty-state">
@@ -137,12 +142,32 @@
                 </div>
               } @else if (!isRegistered()) {
                 <div class="passport-empty-state">
-                  <p>You have not registered for this event yet. Claim your pass below to start collecting stamps!</p>
+                  <p>You have not registered for this event yet. Claim your pass below to view booths and start collecting stamps!</p>
                   <button type="button" class="btn-claim-prompt" (click)="openRsvpModal()">Claim Ticket Pass</button>
                 </div>
+              } @else if (passportProgress(); as progress) {
+                @if (passportStamps().length === 0) {
+                  <div class="passport-empty-state">
+                    <p>No booths or activity stations have been added to this event yet.</p>
+                  </div>
+                } @else {
+                  <app-stamp-card
+                    [progress]="progress"
+                    [stamps]="passportStamps()"
+                    [compact]="false"
+                    [certificateEarned]="certificateStatus()?.state === 'READY'"
+                  />
+                }
+                <app-event-certificate-card
+                  [status]="certificateStatus()"
+                  [loading]="certificateLoading()"
+                  [error]="certificateError()"
+                  [fallbackCertification]="progress.certification ?? null"
+                  (retry)="retryCertificate()"
+                />
               } @else {
                 <div class="passport-empty-state">
-                  <p>No booth stamps available for this event yet.</p>
+                  <p>No booths or activity stations have been added to this event yet.</p>
                 </div>
               }
             </section>
@@ -152,6 +177,14 @@
           <section class="details-section about-section">
             <h2 class="section-title">About Event</h2>
             <p class="section-description">{{ ev.description }}</p>
+
+            @if (ev.tags && ev.tags.length > 0) {
+              <div class="detail-tags-list" aria-label="Event tags">
+                @for (tag of ev.tags; track tag) {
+                  <span class="detail-tag-chip">#{{ tag }}</span>
+                }
+              </div>
+            }
 
             <div class="meta-pill-group">
               <div class="meta-pill">
@@ -188,26 +221,69 @@
               <span class="schedule-date-badge">{{ ev.scheduleDateLabel }}</span>
             </div>
 
-            <div class="timeline-container">
-              @for (item of ev.schedule; track item.id; let last = $last) {
-                <div class="timeline-item" [class.is-last]="last">
-                  <!-- Time Badge -->
-                  <div class="timeline-time-col">
+            @if (scheduleDays().length > 1) {
+              <div class="schedule-day-tabs" role="tablist" aria-label="Schedule days">
+                @for (d of scheduleDays(); track d.day) {
+                  <button
+                    type="button"
+                    role="tab"
+                    class="schedule-day-tab"
+                    [class.active]="activeScheduleDay() === d.day"
+                    [attr.aria-selected]="activeScheduleDay() === d.day"
+                    (click)="selectedScheduleDay.set(d.day)"
+                  >
+                    {{ d.label }}
+                  </button>
+                }
+              </div>
+            }
+
+            <div class="timeline-container" role="table" aria-label="Event Schedule">
+              <div class="timetable-head" role="row" aria-hidden="true">
+                <span class="timetable-col-time">Time</span>
+                <span class="timetable-col-session">Session</span>
+                <span class="timetable-col-loc">Location</span>
+              </div>
+
+              @for (item of visibleSchedule(); track item.id; let last = $last) {
+                <div
+                  class="timeline-item"
+                  [class.is-last]="last"
+                  [attr.data-type]="item.type"
+                  role="row"
+                >
+                  <!-- Time Column -->
+                  <div class="timeline-time-col" role="cell">
                     <span class="time-badge">{{ item.time }}</span>
                   </div>
 
-                  <!-- Event Details Card -->
-                  <div class="timeline-card">
-                    <h3 class="timeline-card-title">{{ item.title }}</h3>
-                    <p class="timeline-card-desc">{{ item.description }}</p>
+                  <!-- Session Details Column -->
+                  <div class="timeline-card" role="cell">
+                    <div class="timeline-card-header">
+                      <h3 class="timeline-card-title">{{ item.title }}</h3>
+                      @if (item.type) {
+                        <span class="timeline-type-pill" [attr.data-type]="item.type">
+                          {{ scheduleTypeLabel(item.type) }}
+                        </span>
+                      }
+                    </div>
+                    @if (item.description) {
+                      <p class="timeline-card-desc">{{ item.description }}</p>
+                    }
+                  </div>
+
+                  <!-- Location Column -->
+                  <div class="timeline-loc-col" role="cell">
                     @if (item.location) {
                       <span class="timeline-card-loc">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="loc-pin" aria-hidden="true">
                           <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
                           <circle cx="12" cy="10" r="3"></circle>
                         </svg>
-                        {{ item.location }}
+                        <span>{{ item.location }}</span>
                       </span>
+                    } @else {
+                      <span class="timeline-loc-empty">—</span>
                     }
                   </div>
                 </div>
@@ -215,6 +291,9 @@
             </div>
           </section>
           }
+
+          <!-- Booths Section (hidden automatically when event has no booths) -->
+          <app-event-booths-section [checkpoints]="ev.checkpoints ?? []" />
 
           <!-- Featured Speakers Section -->
           @if (ev.speakers && ev.speakers.length > 0) {
@@ -241,7 +320,11 @@
 
                     <div class="speaker-info">
                       <h3 class="speaker-name">{{ speaker.name }}</h3>
-                      <p class="speaker-role">{{ speaker.role }} · {{ speaker.company }}</p>
+                      @if (speaker.role || speaker.company) {
+                        <p class="speaker-role">
+                          {{ speaker.role }}{{ speaker.role && speaker.company ? ' · ' : '' }}{{ speaker.company }}
+                        </p>
+                      }
                       @if (speaker.topic) {
                         <p class="speaker-topic">Keynote: "{{ speaker.topic }}"</p>
                       }
@@ -281,8 +364,8 @@
                   <circle cx="12" cy="10" r="3"></circle>
                 </svg>
                 <div class="sidebar-meta-text">
-                  <strong>{{ ev.venue }}</strong>
-                  <span>On-site Checkpoint Entry</span>
+                  <strong>{{ venueParts(ev.venue).primary }}</strong>
+                  <span>{{ venueParts(ev.venue).shortAddress || 'On-site Checkpoint Entry' }}</span>
                 </div>
               </div>
 
@@ -321,6 +404,15 @@
                     </svg>
                     <span>View Ticket Pass</span>
                   </a>
+                }
+                @if (activeTicketCode() && !isArchivedEvent()) {
+                  <button
+                    type="button"
+                    class="btn-cancel-rsvp-link"
+                    (click)="openCancelRsvp()"
+                  >
+                    Cancel RSVP
+                  </button>
                 }
               } @else {
                 <button
@@ -597,7 +689,7 @@
 
             <div class="success-actions">
               <a
-                routerLink="/profile"
+                routerLink="/hub"
                 (click)="closeRsvpModal()"
                 class="btn btn-primary btn-block"
               >
@@ -613,6 +705,66 @@
             </div>
           </div>
         }
+      </div>
+    </div>
+  }
+  @if (celebration() && event(); as ev) {
+    <app-celebration-dialog
+      [eventName]="ev.title"
+      (viewCertificate)="viewCertificateFromCelebration()"
+      (dismissed)="celebration.set(false)"
+    />
+  }
+
+  <!-- CANCEL RSVP CONFIRMATION DIALOG -->
+  @if (isCancelRsvpOpen() && event(); as ev) {
+    <div class="modal-backdrop" (click)="closeCancelRsvp()">
+      <div
+        class="modal-card modal-confirm-danger"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cancel-rsvp-detail-title"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="modal-header">
+          <h2 id="cancel-rsvp-detail-title" class="danger-heading">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20" aria-hidden="true">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+              <line x1="12" y1="9" x2="12" y2="13"></line>
+              <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+            <span>Cancel RSVP</span>
+          </h2>
+          <button type="button" class="btn-close-modal" (click)="closeCancelRsvp()" aria-label="Close">×</button>
+        </div>
+
+        <div class="modal-body">
+          <p class="danger-copy">
+            Cancelling your RSVP for <strong>{{ ev.title }}</strong> will release your spot and invalidate ticket <code>{{ activeTicketCode() }}</code>. This cannot be undone.
+          </p>
+          @if (cancelRsvpError()) {
+            <div class="rsvp-error-alert" role="alert">{{ cancelRsvpError() }}</div>
+          }
+        </div>
+
+        <div class="modal-footer-split">
+          <button
+            type="button"
+            class="btn-danger-confirm"
+            [disabled]="isCancellingRsvp()"
+            (click)="confirmCancelRsvp()"
+          >
+            {{ isCancellingRsvp() ? 'Cancelling…' : 'Cancel RSVP' }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary"
+            [disabled]="isCancellingRsvp()"
+            (click)="closeCancelRsvp()"
+          >
+            Keep RSVP
+          </button>
+        </div>
       </div>
     </div>
   }

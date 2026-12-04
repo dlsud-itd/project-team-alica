@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, finalize, map, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { SessionResetRegistry } from '../auth/session-reset.registry';
 import { AttendeeRsvp } from './attendee-rsvp.models';
 
 interface ApiResponse<T> {
@@ -17,6 +18,16 @@ export class AttendeeRsvpService {
   readonly rsvps = this.rsvpState.asReadonly();
   readonly loading = signal(false);
   readonly error = signal('');
+
+  constructor() {
+    inject(SessionResetRegistry, { optional: true })?.register(() => this.reset());
+  }
+
+  reset(): void {
+    this.rsvpState.set([]);
+    this.loading.set(false);
+    this.error.set('');
+  }
 
   private get api(): string {
     return `${environment.apiUrl}/registrations`;
@@ -51,7 +62,7 @@ export class AttendeeRsvpService {
         map((res) => res.data),
         tap((updated) => {
           this.rsvpState.update((current) =>
-            current.map((item) => (item.ticketCode === updated.ticketCode ? updated : item)),
+            current.filter((item) => item.ticketCode !== updated.ticketCode),
           );
         }),
       );

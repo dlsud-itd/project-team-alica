@@ -117,6 +117,7 @@ export class HubComponent implements OnInit {
   // Organizing state
   readonly organizedEvents = this.organizerService.events;
   readonly organizedLoading = this.organizerService.loading;
+  readonly organizedError = this.organizerService.error;
   readonly isCreateModalOpen = signal(false);
   readonly isSubmittingEvent = signal(false);
   readonly createEventError = signal('');
@@ -210,8 +211,18 @@ export class HubComponent implements OnInit {
     this.destroyRef.onDestroy(() => refresh.unsubscribe());
   }
 
+  readonly retryRsvps = (): void => this.loadRsvps();
+  readonly retryOrganized = (): void => this.loadOrganizedEvents();
+  readonly retryStaffing = (): void => this.loadStaffingCheckpoints();
+
   loadAllData(): void {
     this.refreshCertificates();
+    this.loadRsvps();
+    this.loadOrganizedEvents();
+    this.loadStaffingCheckpoints();
+  }
+
+  loadRsvps(): void {
     this.rsvpService.loadMyRsvps().subscribe({
       next: (items) => {
         for (const rsvp of items) {
@@ -226,7 +237,9 @@ export class HubComponent implements OnInit {
       },
       error: () => undefined,
     });
+  }
 
+  loadOrganizedEvents(): void {
     this.organizerService.loadEvents().subscribe({
       next: (events) => {
         if (this.rsvps().length === 0 && events.length > 0) {
@@ -235,8 +248,11 @@ export class HubComponent implements OnInit {
       },
       error: () => undefined,
     });
+  }
 
+  loadStaffingCheckpoints(): void {
     this.staffingLoading.set(true);
+    this.staffingError.set('');
     this.scannerApi.getMyCheckpoints().subscribe({
       next: (checkpoints) => {
         this.assignedCheckpoints.set(checkpoints);
@@ -245,8 +261,8 @@ export class HubComponent implements OnInit {
           this.activeTab.set(this.rsvps().length > 0 ? 'attending' : (this.organizedEvents().length > 0 ? 'organizing' : 'attending'));
         }
       },
-      error: (err) => {
-        this.staffingError.set('Unable to load assigned checkpoints');
+      error: () => {
+        this.staffingError.set('Unable to load assigned checkpoints. Please try again.');
         this.staffingLoading.set(false);
       },
     });

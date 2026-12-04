@@ -64,16 +64,18 @@ describe('Events Component', () => {
   let fixture: ComponentFixture<Events>;
   let authService: AuthService;
   let httpMock: HttpTestingController;
+  let originalLocalStorage: PropertyDescriptor | undefined;
 
   beforeEach(async () => {
+    originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
     let store: Record<string, string> = {};
     const storageMock = {
       getItem: (k: string) => store[k] ?? null,
       setItem: (k: string, v: string) => { store[k] = v; },
       removeItem: (k: string) => { delete store[k]; },
       clear: () => { store = {}; },
-      length: 0,
-      key: () => null,
+      get length() { return Object.keys(store).length; },
+      key: (i: number) => Object.keys(store)[i] ?? null,
     };
     try {
       Object.defineProperty(globalThis, 'localStorage', {
@@ -112,6 +114,9 @@ describe('Events Component', () => {
     try {
       authService?.logout(null);
       globalThis.localStorage?.clear();
+      if (originalLocalStorage) {
+        Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+      }
     } catch {
       // ignore
     }
@@ -347,5 +352,32 @@ describe('Events Component', () => {
     authService.logout(null);
     fixture.detectChanges();
     expect(component.selectedCategory()).toBe('ALL');
+  });
+
+  it('shows a retryable error state when loading events fails with no cache', async () => {
+    localStorage.clear();
+    component.events.set([]);
+    component.loadEventsWithCache();
+    fixture.detectChanges();
+    expect(component.loading()).toBe(true);
+
+    httpMock
+      .expectOne((req) => req.url.endsWith('/events'))
+      .flush({ message: 'Internal server error' }, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(component.loading()).toBe(false);
+    expect(component.loadError()).toContain('Unable to load events');
+    expect(compiled.querySelector('.error-state')?.textContent).toContain('Could not load events');
+
+    (compiled.querySelector('.error-state .btn-reset-filters') as HTMLButtonElement).click();
+    httpMock
+      .expectOne((req) => req.url.endsWith('/events'))
+      .flush({ success: true, data: API_EVENTS });
+    fixture.detectChanges();
+
+    expect(component.loadError()).toBe('');
+    expect(component.events()).toEqual(API_EVENTS);
   });
 });

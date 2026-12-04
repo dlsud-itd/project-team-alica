@@ -1185,7 +1185,7 @@ export class EventsService {
     if (
       !ev ||
       ((ev.approvalStatus !== EventApprovalStatus.APPROVED ||
-        ev.archivedAt !== null) &&
+        ev.archivedAt != null) &&
         !canPreview)
     ) {
       throw new NotFoundException(`Event '${idOrSlug}' not found`);

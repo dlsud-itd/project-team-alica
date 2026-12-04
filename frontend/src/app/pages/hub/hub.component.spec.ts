@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { HubComponent } from './hub.component';
 import { AttendeeRsvpService } from '../../core/attendee/attendee-rsvp.service';
 import { OrganizerEventsService } from '../../core/organizer/organizer-events.service';
@@ -226,5 +226,41 @@ describe('HubComponent', () => {
       qrPayload: rsvp.qrPayload,
     });
     expect(component.qrDataUrl()).toBe(expected);
+  });
+
+  it('does not render any git merge conflict markers in the template', () => {
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).not.toContain('<<<<<<<');
+    expect(text).not.toContain('>>>>>>>');
+  });
+
+  it('shows error alerts with retry actions instead of empty states when requests fail', () => {
+    const rsvpErrSpy = (rsvpService as unknown as { error: { set(v: string): void } }).error;
+    rsvpErrSpy.set('Unable to load reservations.');
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('.error-state')?.textContent).toContain('Could not load your reservations');
+    expect(compiled.textContent).not.toContain('No event reservations yet');
+
+    const orgErrSpy = (organizerService as unknown as { error: { set(v: string): void } }).error;
+    orgErrSpy.set('Unable to load organizer events.');
+    component.setTab('organizing');
+    fixture.detectChanges();
+    expect(compiled.querySelector('.error-state')?.textContent).toContain('Could not load your organized events');
+    expect(compiled.textContent).not.toContain('You have not created any events');
+
+    const loadOrgSpy = vi.spyOn(organizerService, 'loadEvents').mockReturnValue(of([]));
+    (compiled.querySelector('.error-state button') as HTMLButtonElement).click();
+    expect(loadOrgSpy).toHaveBeenCalled();
+
+    vi.spyOn(scannerApi, 'getMyCheckpoints').mockReturnValue(throwError(() => new Error('fail')));
+    authService.setSession(
+      { id: 'admin-1', email: 'admin@dlsud.edu.ph', fullName: 'Admin', role: 'ADMIN' },
+      'token',
+    );
+    component.loadStaffingCheckpoints();
+    component.setTab('staffing');
+    fixture.detectChanges();
+    expect(compiled.querySelector('.error-state')?.textContent).toContain('Could not load your assigned stations');
   });
 });

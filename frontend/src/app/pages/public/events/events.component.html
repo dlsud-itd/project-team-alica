@@ -88,7 +88,28 @@
     </section>
 
     <!-- Events Grid -->
-    @if (filteredEvents().length > 0) {
+    @if (loading() && events().length === 0) {
+      <div class="empty-state">
+        <div class="loading-spinner" aria-hidden="true"></div>
+        <h3 class="empty-title">Loading campus events...</h3>
+        <p class="empty-subtitle">Fetching upcoming workshops, summits, and activities.</p>
+      </div>
+    } @else if (loadError() && events().length === 0) {
+      <div class="empty-state error-state" role="alert">
+        <div class="empty-icon-box error-icon-box" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+        </div>
+        <h3 class="empty-title">Could not load events</h3>
+        <p class="empty-subtitle">{{ loadError() }}</p>
+        <button type="button" class="btn-reset-filters" (click)="loadEventsWithCache()">
+          Try again
+        </button>
+      </div>
+    } @else if (filteredEvents().length > 0) {
       <div class="events-grid">
         @for (event of paginatedEvents(); track event.id) {
           <article class="event-card">

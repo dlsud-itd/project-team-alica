@@ -568,6 +568,7 @@ export class UserProfileComponent implements OnInit, OnDestroy {
         if (this.userProfile) {
           this.userProfile.avatarUrl = savedUrl ?? undefined;
         }
+        this.auth?.setAvatarUrl?.(savedUrl);
         this.isSavingAvatar = false;
         this.isAvatarModalOpen = false;
         this.avatarPreviewUrl = null;

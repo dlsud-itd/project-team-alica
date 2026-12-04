@@ -195,10 +195,11 @@ export interface OrganizerEventDto {
   description: string;
   allow_walk_ins: boolean;
   approval_status: ApprovalStatusLabel;
-  review_notes: string | null;
   reviewed_at: string | null;
   submitted_at: string;
   is_private?: boolean;
+  is_archived?: boolean;
+  archived_at?: string | null;
   category?: string;
   category_label?: string;
   tags?: string[];
@@ -413,7 +414,6 @@ export class CreateEventDto {
 
 export class ReviewEventDto {
   decision!: 'APPROVED' | 'REJECTED';
-  notes?: string;
 }
 
 const REGISTRANT_STATUS_LABELS: Record<TicketStatus, RegistrantStatus> = {
@@ -1027,11 +1027,12 @@ export class EventsService {
     return { guests, skipped };
   }
 
-  /** Public listing: only active, admin-approved events. */
+  /** Public listing: only active, unarchived, admin-approved events. */
   async findAll(): Promise<EventResponseDto[]> {
     const events = await this.prisma.event.findMany({
       where: {
         isActive: true,
+        archivedAt: null,
         deletedAt: null,
         approvalStatus: EventApprovalStatus.APPROVED,
         isPrivate: false,
@@ -1172,7 +1173,12 @@ export class EventsService {
       (viewer.role === 'ADMIN' ||
         ev?.organizerId === viewer.id ||
         !!ev?.organizers?.some((o) => o.userId === viewer.id));
-    if (!ev || (ev.approvalStatus !== EventApprovalStatus.APPROVED && !canPreview)) {
+    if (
+      !ev ||
+      ((ev.approvalStatus !== EventApprovalStatus.APPROVED ||
+        ev.archivedAt !== null) &&
+        !canPreview)
+    ) {
       throw new NotFoundException(`Event '${idOrSlug}' not found`);
     }
 
@@ -2026,7 +2032,6 @@ export class EventsService {
       event.approvalStatus === EventApprovalStatus.REJECTED
     ) {
       data.approvalStatus = EventApprovalStatus.PENDING;
-      data.reviewNotes = null;
       data.reviewedAt = null;
       data.reviewedBy = { disconnect: true };
     }
@@ -2160,12 +2165,6 @@ export class EventsService {
         "Decision must be either 'APPROVED' or 'REJECTED'",
       );
     }
-    const notes = dto.notes?.trim() || null;
-    if (dto.decision === 'REJECTED' && !notes) {
-      throw new BadRequestException(
-        'Please provide a reason so the organizer can revise the event',
-      );
-    }
 
     const event = await this.prisma.event.findFirst({
       where: { id: eventId, deletedAt: null },
@@ -2178,7 +2177,6 @@ export class EventsService {
       where: { id: eventId },
       data: {
         approvalStatus: dto.decision,
-        reviewNotes: notes,
         reviewedAt: new Date(),
         reviewedById: user.id,
       },
@@ -2187,6 +2185,29 @@ export class EventsService {
 
     this.logger.log(`Event '${eventId}' ${dto.decision} by ${user.id}`);
     return this.toAdminEvent(updated, updated._count.tickets);
+  }
+
+  async setArchived(
+    user: UserSummaryDto,
+    eventId: string,
+    archived: boolean,
+  ): Promise<OrganizerEventDto> {
+    await this.findManageableEvent(user, eventId);
+
+    const updated = await this.prisma.event.update({
+      where: { id: eventId },
+      data: { archivedAt: archived ? new Date() : null },
+      include: ORGANIZER_EVENT_INCLUDE,
+    });
+
+    const registrationsCount = await this.prisma.ticket.count({
+      where: { eventId, ...ACTIVE_TICKET_FILTER },
+    });
+
+    this.logger.log(
+      `Event '${eventId}' ${archived ? 'archived' : 'unarchived'} by ${user.id}`,
+    );
+    return this.toOrganizerEvent(updated, registrationsCount);
   }
 
   async findRegistrants(
@@ -2449,10 +2470,11 @@ export class EventsService {
       allow_walk_ins: ev.allowWalkIns,
       require_student_id: ev.requireStudentId,
       approval_status: APPROVAL_STATUS_LABELS[ev.approvalStatus],
-      review_notes: ev.reviewNotes,
       reviewed_at: ev.reviewedAt?.toISOString() ?? null,
       submitted_at: ev.createdAt.toISOString(),
       is_private: ev.isPrivate,
+      is_archived: ev.archivedAt != null,
+      archived_at: ev.archivedAt?.toISOString() ?? null,
       category: ev.category ? normalizeCategoryName(ev.category) : undefined,
       category_label: ev.category ? normalizeCategoryName(ev.category) : undefined,
       tags: ev.tags ?? [],

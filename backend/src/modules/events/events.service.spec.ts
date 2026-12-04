@@ -493,12 +493,6 @@ describe('EventsService', () => {
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
 
-    it('requires a reason when rejecting', async () => {
-      await expect(
-        service.review(ADMIN, 'evt-1', { decision: 'REJECTED', notes: ' ' }),
-      ).rejects.toBeInstanceOf(BadRequestException);
-    });
-
     it('records the decision and reviewer', async () => {
       prisma.event.findFirst.mockResolvedValue(dbEvent());
       prisma.event.update.mockImplementation(({ data }) =>
@@ -533,7 +527,6 @@ describe('EventsService', () => {
 
     const { data } = prisma.event.update.mock.calls[0][0];
     expect(data.approvalStatus).toBe(EventApprovalStatus.PENDING);
-    expect(data.reviewNotes).toBeNull();
     expect(res.approval_status).toBe('Pending');
   });
 

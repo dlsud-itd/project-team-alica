@@ -244,11 +244,6 @@
                         </span>
                         <span class="badge-gates">{{ getGatesCount(event) }} gates</span>
                       </div>
-                      @if (event.approval_status === 'Rejected' && event.review_notes) {
-                        <small class="review-note" [title]="event.review_notes">
-                          Admin: {{ event.review_notes }}
-                        </small>
-                      }
                     </div>
                   </th>
 
@@ -309,12 +304,15 @@
                     <span class="status-cell" [attr.data-status]="event.approval_status">
                       <span class="status-dot" aria-hidden="true"></span>
                       <span class="status-label">
-                        {{ event.approval_status === 'Approved' ? 'Published' : event.approval_status }}
+                        {{
+                          event.is_archived
+                            ? 'Archived'
+                            : event.approval_status === 'Approved'
+                              ? 'Published'
+                              : event.approval_status
+                        }}
                       </span>
                     </span>
-                    @if (event.review_notes) {
-                      <p class="status-note" [title]="event.review_notes">{{ event.review_notes }}</p>
-                    }
                   </td>
 
                   <!-- 7. ACTIONS -->

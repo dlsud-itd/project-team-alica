@@ -126,6 +126,7 @@ model Event {
   requireStudentId Boolean @default(false)
   isPrivate    Boolean   @default(false)
   isActive     Boolean   @default(true)
+  archivedAt   DateTime?
   deletedAt    DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
@@ -133,7 +134,6 @@ model Event {
   // Organizer-submitted events start as PENDING until an admin reviews them.
   // Private events or admin-created events default to APPROVED.
   approvalStatus EventApprovalStatus @default(APPROVED)
-  reviewNotes    String?
   reviewedAt     DateTime?
   reviewedById   String?
   reviewedBy     User?               @relation("ReviewedEvents", fields: [reviewedById], references: [id], onDelete: SetNull)

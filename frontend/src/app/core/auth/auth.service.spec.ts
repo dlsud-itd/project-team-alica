@@ -170,4 +170,69 @@ describe('AuthService', () => {
     expect(organizerEvents.eventsLoaded()).toBe(false);
     expect(organizerEvents.events()).toEqual([]);
   });
+
+  it('should discard expired JWT sessions on restore', () => {
+    const expiredPayload = btoa(JSON.stringify({ sub: 'usr-1', exp: 1 }));
+    localStorage.setItem(
+      'checkpoint.session',
+      JSON.stringify({
+        user: { id: 'usr-1', email: 'user@example.com', fullName: 'Test User', role: 'STAFF' },
+        token: `header.${expiredPayload}.sig`,
+      }),
+    );
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const freshService = TestBed.inject(AuthService);
+
+    expect(freshService.isAuthenticated()).toBe(false);
+    expect(localStorage.getItem('checkpoint.session')).toBeNull();
+  });
+
+  it('should restore non-expired JWT sessions', () => {
+    const futureExp = Math.floor(Date.now() / 1000) + 3600;
+    const validPayload = btoa(JSON.stringify({ sub: 'usr-1', exp: futureExp }));
+    localStorage.setItem(
+      'checkpoint.session',
+      JSON.stringify({
+        user: { id: 'usr-1', email: 'user@example.com', fullName: 'Test User', role: 'STAFF' },
+        token: `header.${validPayload}.sig`,
+      }),
+    );
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const freshService = TestBed.inject(AuthService);
+
+    expect(freshService.isAuthenticated()).toBe(true);
+    freshService.logout(null);
+  });
+
+  it('should store session in sessionStorage when rememberMe is false and restore it', () => {
+    const user: AuthUser = {
+      id: 'usr-1',
+      email: 'user@example.com',
+      fullName: 'Test User',
+      role: 'ATTENDEE',
+    };
+    service.setSession(user, 'token-session', false);
+
+    expect(localStorage.getItem('checkpoint.session')).toBeNull();
+    expect(sessionStorage.getItem('checkpoint.session')).toBeTruthy();
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const freshService = TestBed.inject(AuthService);
+    expect(freshService.isAuthenticated()).toBe(true);
+    expect(freshService.token()).toBe('token-session');
+
+    freshService.logout(null);
+    expect(sessionStorage.getItem('checkpoint.session')).toBeNull();
+  });
 });

@@ -39,8 +39,6 @@ export interface OrganizerEvent {
   require_student_id?: boolean;
   /** New events stay `Pending` (hidden from attendees) until an admin reviews them. */
   approval_status: ApprovalStatus;
-  /** Admin feedback, set when an event is rejected. */
-  review_notes: string | null;
   reviewed_at: string | null;
   submitted_at: string;
   category?: string;
@@ -49,6 +47,8 @@ export interface OrganizerEvent {
   checkpoints_count?: number;
   admitted_count?: number;
   is_private?: boolean;
+  is_archived?: boolean;
+  archived_at?: string | null;
   banner_image_url?: string | null;
   speakers?: WizardSpeaker[];
   schedule?: EventScheduleItem[];

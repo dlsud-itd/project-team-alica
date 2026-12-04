@@ -183,6 +183,7 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
+  overflow: hidden;
   background-color: var(--color-forest-green, #0f6e56);
   color: var(--color-white, #ffffff);
   display: flex;
@@ -191,6 +192,13 @@
   font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
+}
+
+.user-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .user-name {

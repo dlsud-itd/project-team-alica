@@ -128,6 +128,42 @@ export class HubComponent implements OnInit {
   readonly staffingLoading = signal(false);
   readonly staffingError = signal('');
 
+  // Cancel RSVP dialog state
+  readonly cancellingRsvp = signal<AttendeeRsvp | null>(null);
+  readonly isCancellingRsvp = signal(false);
+  readonly cancelRsvpError = signal('');
+
+  openCancelRsvp(rsvp: AttendeeRsvp): void {
+    this.cancellingRsvp.set(rsvp);
+    this.cancelRsvpError.set('');
+  }
+
+  closeCancelRsvp(): void {
+    if (this.isCancellingRsvp()) return;
+    this.cancellingRsvp.set(null);
+    this.cancelRsvpError.set('');
+  }
+
+  confirmCancelRsvp(): void {
+    const rsvp = this.cancellingRsvp();
+    if (!rsvp || this.isCancellingRsvp()) return;
+
+    this.isCancellingRsvp.set(true);
+    this.cancelRsvpError.set('');
+    this.rsvpService.cancelRsvp(rsvp.ticketCode).subscribe({
+      next: () => {
+        this.isCancellingRsvp.set(false);
+        this.cancellingRsvp.set(null);
+      },
+      error: (err: { error?: { message?: string } }) => {
+        this.isCancellingRsvp.set(false);
+        this.cancelRsvpError.set(
+          err.error?.message ?? 'Could not cancel your RSVP. Please try again.',
+        );
+      },
+    });
+  }
+
   // Counts
   readonly attendingCount = computed(() => this.upcomingRsvps().length);
   readonly organizingCount = computed(() => this.upcomingOrganized().length);

@@ -26,7 +26,6 @@ describe('EventWizardComponent', () => {
     description: '',
     allow_walk_ins: true,
     approval_status: 'Pending',
-    review_notes: null,
     reviewed_at: null,
     submitted_at: new Date().toISOString(),
     category: 'Conference',

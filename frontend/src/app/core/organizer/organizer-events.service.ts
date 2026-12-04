@@ -368,4 +368,16 @@ export class OrganizerEventsService {
       .pipe(map((res) => res.data));
   }
 
+  setArchived(eventId: UUID, archived: boolean): Observable<OrganizerEvent> {
+    return this.http
+      .patch<ApiResponse<OrganizerEvent>>(`${this.api}/${eventId}/archive`, { archived })
+      .pipe(
+        map((res) => res.data),
+        tap((updated) =>
+          this.eventState.update((events) =>
+            events.map((event) => (event.id === updated.id ? updated : event)),
+          ),
+        ),
+      );
+  }
 }

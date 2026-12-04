@@ -198,6 +198,8 @@ export interface OrganizerEventDto {
   reviewed_at: string | null;
   submitted_at: string;
   is_private?: boolean;
+  is_archived?: boolean;
+  archived_at?: string | null;
   category?: string;
   category_label?: string;
   tags?: string[];
@@ -1025,11 +1027,12 @@ export class EventsService {
     return { guests, skipped };
   }
 
-  /** Public listing: only active, admin-approved events. */
+  /** Public listing: only active, unarchived, admin-approved events. */
   async findAll(): Promise<EventResponseDto[]> {
     const events = await this.prisma.event.findMany({
       where: {
         isActive: true,
+        archivedAt: null,
         deletedAt: null,
         approvalStatus: EventApprovalStatus.APPROVED,
         isPrivate: false,
@@ -1170,7 +1173,12 @@ export class EventsService {
       (viewer.role === 'ADMIN' ||
         ev?.organizerId === viewer.id ||
         !!ev?.organizers?.some((o) => o.userId === viewer.id));
-    if (!ev || (ev.approvalStatus !== EventApprovalStatus.APPROVED && !canPreview)) {
+    if (
+      !ev ||
+      ((ev.approvalStatus !== EventApprovalStatus.APPROVED ||
+        ev.archivedAt !== null) &&
+        !canPreview)
+    ) {
       throw new NotFoundException(`Event '${idOrSlug}' not found`);
     }
 
@@ -2163,6 +2171,29 @@ export class EventsService {
     return this.toAdminEvent(updated, updated._count.tickets);
   }
 
+  async setArchived(
+    user: UserSummaryDto,
+    eventId: string,
+    archived: boolean,
+  ): Promise<OrganizerEventDto> {
+    await this.findManageableEvent(user, eventId);
+
+    const updated = await this.prisma.event.update({
+      where: { id: eventId },
+      data: { archivedAt: archived ? new Date() : null },
+      include: ORGANIZER_EVENT_INCLUDE,
+    });
+
+    const registrationsCount = await this.prisma.ticket.count({
+      where: { eventId, ...ACTIVE_TICKET_FILTER },
+    });
+
+    this.logger.log(
+      `Event '${eventId}' ${archived ? 'archived' : 'unarchived'} by ${user.id}`,
+    );
+    return this.toOrganizerEvent(updated, registrationsCount);
+  }
+
   async findRegistrants(
     user: UserSummaryDto,
     eventId: string,
@@ -2426,6 +2457,8 @@ export class EventsService {
       reviewed_at: ev.reviewedAt?.toISOString() ?? null,
       submitted_at: ev.createdAt.toISOString(),
       is_private: ev.isPrivate,
+      is_archived: ev.archivedAt != null,
+      archived_at: ev.archivedAt?.toISOString() ?? null,
       category: ev.category ? normalizeCategoryName(ev.category) : undefined,
       category_label: ev.category ? normalizeCategoryName(ev.category) : undefined,
       tags: ev.tags ?? [],

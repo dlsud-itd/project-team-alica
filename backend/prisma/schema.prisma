@@ -126,6 +126,7 @@ model Event {
   requireStudentId Boolean @default(false)
   isPrivate    Boolean   @default(false)
   isActive     Boolean   @default(true)
+  archivedAt   DateTime?
   deletedAt    DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt

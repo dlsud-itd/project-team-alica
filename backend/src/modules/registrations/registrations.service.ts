@@ -98,6 +98,12 @@ export class RegistrationsService {
       throw new NotFoundException(`Event with ID '${dto.eventId}' not found`);
     }
 
+    if (event.archivedAt) {
+      throw new BadRequestException(
+        'This event has been archived and is no longer accepting RSVPs',
+      );
+    }
+
     const studentId = dto.studentId?.trim() || null;
     if (event.requireStudentId && !studentId) {
       throw new BadRequestException(

@@ -308,6 +308,29 @@ export class EventSettingsComponent implements OnInit, OnDestroy {
     }
   }
 
+  readonly isArchiving = signal(false);
+  readonly archiveError = signal('');
+
+  toggleArchive(): void {
+    const ev = this.event();
+    if (!ev || this.isArchiving()) return;
+
+    const nextArchived = !ev.is_archived;
+    this.isArchiving.set(true);
+    this.archiveError.set('');
+    this.organizerEvents.setArchived(ev.id, nextArchived).subscribe({
+      next: () => {
+        this.isArchiving.set(false);
+      },
+      error: (err: { error?: { message?: string } }) => {
+        this.isArchiving.set(false);
+        this.archiveError.set(
+          err.error?.message ?? 'Could not update archive status. Please try again.',
+        );
+      },
+    });
+  }
+
   closeDelete(): void {
     this.deleting.set(false);
     this.deleteError.set('');

@@ -57,6 +57,7 @@ describe('EventsController', () => {
         status: 'Registered',
       }),
       create: vi.fn().mockResolvedValue({ id: 'evt-new', approval_status: 'Pending' }),
+      resubmit: vi.fn().mockResolvedValue({ id: 'evt-1', approval_status: 'Pending' }),
       findAllForAdmin: vi.fn().mockResolvedValue([]),
       review: vi.fn().mockResolvedValue({ id: 'evt-1', approval_status: 'Approved' }),
       getLiveOverview: vi.fn().mockResolvedValue({
@@ -194,6 +195,10 @@ describe('EventsController', () => {
     expect(mockEventsService.review).toHaveBeenCalledWith(admin, 'evt-1', {
       decision: 'APPROVED',
     });
+
+    const resubmitted = await controller.resubmitEvent(admin, 'evt-1');
+    expect(resubmitted.data.approval_status).toBe('Pending');
+    expect(mockEventsService.resubmit).toHaveBeenCalledWith(admin, 'evt-1');
   });
 
   it('should return live overview, checkpoints, record scan, and export scans', async () => {

@@ -165,6 +165,73 @@ export class HubComponent implements OnInit {
     });
   }
 
+  // Organizing actions state (resubmit / delete rejected events)
+  readonly resubmittingEventId = signal<string | null>(null);
+  readonly resubmitError = signal<Record<string, string>>({});
+  readonly deletingEvent = signal<OrganizerEvent | null>(null);
+  readonly isDeletingEvent = signal(false);
+  readonly deleteEventError = signal('');
+
+  canDeleteOrganized(ev: OrganizerEvent): boolean {
+    const user = this.auth.user();
+    if (!user) return false;
+    return user.role === 'ADMIN' || ev.organizer_id === user.id;
+  }
+
+  resubmitOrganizedEvent(ev: OrganizerEvent): void {
+    if (this.resubmittingEventId()) return;
+    this.resubmittingEventId.set(ev.id);
+    this.resubmitError.update((errs) => {
+      const next = { ...errs };
+      delete next[ev.id];
+      return next;
+    });
+
+    this.organizerService.resubmitEvent(ev.id).subscribe({
+      next: () => {
+        this.resubmittingEventId.set(null);
+      },
+      error: (err: { error?: { message?: string } }) => {
+        this.resubmittingEventId.set(null);
+        this.resubmitError.update((errs) => ({
+          ...errs,
+          [ev.id]: err.error?.message ?? 'Could not resubmit event. Please try again.',
+        }));
+      },
+    });
+  }
+
+  openDeleteEvent(ev: OrganizerEvent): void {
+    this.deletingEvent.set(ev);
+    this.deleteEventError.set('');
+  }
+
+  closeDeleteEvent(): void {
+    if (this.isDeletingEvent()) return;
+    this.deletingEvent.set(null);
+    this.deleteEventError.set('');
+  }
+
+  confirmDeleteEvent(): void {
+    const ev = this.deletingEvent();
+    if (!ev || this.isDeletingEvent()) return;
+
+    this.isDeletingEvent.set(true);
+    this.deleteEventError.set('');
+    this.organizerService.deleteEvent(ev.id).subscribe({
+      next: () => {
+        this.isDeletingEvent.set(false);
+        this.deletingEvent.set(null);
+      },
+      error: (err: { error?: { message?: string } }) => {
+        this.isDeletingEvent.set(false);
+        this.deleteEventError.set(
+          err.error?.message ?? 'Could not delete the event. Please try again.',
+        );
+      },
+    });
+  }
+
   // Counts
   readonly attendingCount = computed(() => this.upcomingRsvps().length);
   readonly organizingCount = computed(() => this.upcomingOrganized().length);

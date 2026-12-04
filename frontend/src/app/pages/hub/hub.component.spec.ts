@@ -179,6 +179,35 @@ describe('HubComponent', () => {
       expect(note?.textContent).toContain('Rejected by admin');
     });
 
+    it('renders Resubmit and Delete actions (and hides Guests/Scanner) for rejected events', () => {
+      const rejectedEvent: OrganizerEvent = {
+        ...baseEvent,
+        approval_status: 'Rejected',
+        reviewed_at: '2026-11-14T08:00:00Z',
+      };
+      renderOrganizing(rejectedEvent);
+      const compiled = fixture.nativeElement as HTMLElement;
+      const actionsText = compiled.querySelector('.organizer-card .card-actions')?.textContent ?? '';
+      expect(actionsText).toContain('Workspace');
+      expect(actionsText).toContain('Resubmit');
+      expect(actionsText).toContain('Delete');
+      expect(actionsText).not.toContain('Guests');
+      expect(actionsText).not.toContain('Scanner');
+
+      const resubmitSpy = vi
+        .spyOn(organizerService, 'resubmitEvent')
+        .mockReturnValue(of({ ...rejectedEvent, approval_status: 'Pending' }));
+      (compiled.querySelector('.btn-resubmit') as HTMLButtonElement).click();
+      expect(resubmitSpy).toHaveBeenCalledWith('evt-1');
+
+      const deleteSpy = vi.spyOn(organizerService, 'deleteEvent').mockReturnValue(of(undefined));
+      component.openDeleteEvent(rejectedEvent);
+      fixture.detectChanges();
+      expect(compiled.querySelector('#delete-event-title')?.textContent).toContain('Delete Event');
+      component.confirmDeleteEvent();
+      expect(deleteSpy).toHaveBeenCalledWith('evt-1');
+    });
+
     it('shows nothing for an approved event without notes', () => {
       const note = renderOrganizing({ ...baseEvent, approval_status: 'Approved' });
       expect(note).toBeNull();

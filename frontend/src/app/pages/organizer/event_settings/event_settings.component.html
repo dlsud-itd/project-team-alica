@@ -267,45 +267,47 @@
       </div>
     </section>
 
-    <!-- Archive Event -->
+    <!-- Archive Event (not applicable to rejected events unless already archived) -->
     @if (event(); as ev) {
-      <section class="settings-card" aria-labelledby="archive-heading">
-        <header class="card-header">
-          <div>
-            <h2 id="archive-heading" class="card-title">
-              {{ ev.is_archived ? 'Unarchive Event' : 'Archive Event Early' }}
-            </h2>
-            <p class="card-subtitle">
+      @if (ev.approval_status !== 'Rejected' || ev.is_archived) {
+        <section class="settings-card" aria-labelledby="archive-heading">
+          <header class="card-header">
+            <div>
+              <h2 id="archive-heading" class="card-title">
+                {{ ev.is_archived ? 'Unarchive Event' : 'Archive Event Early' }}
+              </h2>
+              <p class="card-subtitle">
+                {{
+                  ev.is_archived
+                    ? 'Restore this event to public listings and reopen RSVPs.'
+                    : 'Hide this event from public listings and close new RSVPs early while keeping attendance logs and stats.'
+                }}
+              </p>
+            </div>
+            <button
+              type="button"
+              class="btn-secondary"
+              [disabled]="isArchiving()"
+              (click)="toggleArchive()"
+            >
               {{
-                ev.is_archived
-                  ? 'Restore this event to public listings and reopen RSVPs.'
-                  : 'Hide this event from public listings and close new RSVPs early while keeping attendance logs and stats.'
+                isArchiving()
+                  ? ev.is_archived
+                    ? 'Unarchiving…'
+                    : 'Archiving…'
+                  : ev.is_archived
+                    ? 'Unarchive Event'
+                    : 'Archive Event'
               }}
-            </p>
-          </div>
-          <button
-            type="button"
-            class="btn-secondary"
-            [disabled]="isArchiving()"
-            (click)="toggleArchive()"
-          >
-            {{
-              isArchiving()
-                ? ev.is_archived
-                  ? 'Unarchiving…'
-                  : 'Archiving…'
-                : ev.is_archived
-                  ? 'Unarchive Event'
-                  : 'Archive Event'
-            }}
-          </button>
-        </header>
-        @if (archiveError()) {
-          <div class="alert-error" role="alert">
-            <span>{{ archiveError() }}</span>
-          </div>
-        }
-      </section>
+            </button>
+          </header>
+          @if (archiveError()) {
+            <div class="alert-error" role="alert">
+              <span>{{ archiveError() }}</span>
+            </div>
+          }
+        </section>
+      }
     }
 
     <!-- 3. Danger Zone -->

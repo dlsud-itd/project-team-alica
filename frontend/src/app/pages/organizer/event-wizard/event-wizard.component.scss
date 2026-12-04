@@ -1498,6 +1498,33 @@
   }
 }
 
+.cert-preview-container {
+  background-color: #f3f6f4;
+
+  .cert-preview-image {
+    object-fit: contain;
+    padding: 8px 8px 44px;
+  }
+
+  .cert-overlay-bar {
+    justify-content: flex-start;
+  }
+
+  .cert-file-chip {
+    margin-right: auto;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: rgba(17, 24, 39, 0.78);
+    color: #ffffff;
+    font-size: 0.75rem;
+    font-weight: 600;
+    max-width: 60%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 /* Featured Speakers Builder */
 .speaker-builder-section {
   display: flex;

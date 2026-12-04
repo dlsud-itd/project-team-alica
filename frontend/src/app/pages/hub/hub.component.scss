@@ -110,7 +110,7 @@
 /* Cards Grid */
 .cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
   gap: 20px;
 }
 
@@ -121,6 +121,7 @@
   padding: 24px;
   display: flex;
   flex-direction: column;
+  container-type: inline-size;
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
 
   &:hover {
@@ -360,7 +361,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 6px;
   margin-top: auto;
   padding-top: 14px;
   border-top: 1px solid #eef1f0;
@@ -374,10 +375,15 @@
 }
 
 .btn-cancel-rsvp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
   margin-left: auto;
-  padding: 0.5rem 0.75rem;
-  font-size: 0.8125rem;
+  padding: 6px 9px;
+  font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
   color: #b91c1c;
   background: transparent;
   border: 1px solid #fecaca;
@@ -388,6 +394,64 @@
   &:hover {
     background: #fef2f2;
     border-color: #f87171;
+  }
+
+  &:focus-visible {
+    outline: 3px solid rgba(185, 28, 28, 0.25);
+    outline-offset: 2px;
+  }
+}
+
+.btn-resubmit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #ffffff;
+  background: var(--color-forest-green, #0f6e56);
+  border: 1px solid var(--color-forest-green, #0f6e56);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+
+  &:hover:not(:disabled) {
+    background: var(--color-emerald-accent, #1d9e75);
+    border-color: var(--color-emerald-accent, #1d9e75);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 3px solid rgba(15, 110, 86, 0.25);
+    outline-offset: 2px;
+  }
+}
+
+.card-inline-error {
+  margin: -6px 0 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+@container (max-width: 295px) {
+  .card-actions {
+    gap: 8px;
+  }
+
+  .btn-cancel-rsvp {
+    margin-left: 0;
   }
 }
 
@@ -527,20 +591,28 @@
 .btn-primary-outline {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  min-height: 36px;
   background: var(--color-white, #ffffff);
   color: var(--color-forest-green, #0f6e56);
   border: 1px solid var(--color-forest-green, #0f6e56);
   border-radius: 8px;
-  padding: 8px 14px;
+  padding: 6px 10px;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   text-decoration: none;
   transition: all 0.15s ease;
 
   &:hover {
     background: var(--color-mint-light, #e1f5ee);
+  }
+
+  &:focus-visible {
+    outline: 3px solid rgba(15, 110, 86, 0.25);
+    outline-offset: 2px;
   }
 
   svg {
@@ -568,16 +640,25 @@
 }
 
 .btn-secondary-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
   color: var(--color-slate-medium, #6b6b6b);
   text-decoration: none;
-  padding: 6px 10px;
+  padding: 6px 7px;
   border-radius: 6px;
 
   &:hover {
     color: var(--color-charcoal-dark, #1a1a1a);
     background: var(--color-mint-subtle, #f1f5f3);
+  }
+
+  &:focus-visible {
+    outline: 3px solid rgba(15, 110, 86, 0.25);
+    outline-offset: 2px;
   }
 }
 

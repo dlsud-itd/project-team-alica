@@ -1,5 +1,62 @@
 // Admin-only additions on top of the shared organizer dashboard styles.
 
+.today {
+  padding: 6px 2px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.button {
+  min-height: 36px;
+  padding: 7px 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+
+  &:focus-visible {
+    outline: 3px solid rgba(15, 110, 86, 0.25);
+    outline-offset: 2px;
+  }
+}
+
+.button.button-primary {
+  border-color: var(--brand);
+  background-color: var(--brand);
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 110, 86, 0.25);
+
+  &:hover:not(:disabled) {
+    border-color: var(--brand-dark);
+    background-color: var(--brand-dark);
+  }
+}
+
+.button.button-secondary {
+  border-color: #cbd5d1;
+  background-color: #ffffff;
+  color: var(--ink);
+
+  &:hover:not(:disabled) {
+    border-color: var(--brand);
+    background-color: #f3fbf8;
+    color: var(--brand);
+  }
+}
+
+.btn-page {
+  min-height: 34px;
+  border-color: #cbd5d1;
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+
+  &:hover:not(:disabled) {
+    border-color: var(--brand);
+    background-color: #f3fbf8;
+    color: var(--brand);
+  }
+}
+
 .rejected-icon {
   color: #a23b3b;
   background: #fdecec;
@@ -14,11 +71,11 @@
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
-  gap: 0.2rem;
-  padding: 0.2rem;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface-subtle);
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid #cbd5d1;
+  border-radius: 10px;
+  background: #eef3f0;
 }
 
 .tab {
@@ -27,18 +84,19 @@
   gap: 0.35rem;
   min-height: 32px;
   padding: 0 12px;
-  border: 0;
-  border-radius: 6px;
+  border: 1px solid transparent;
+  border-radius: 7px;
   color: var(--ink-2);
   background: transparent;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 
   &:hover {
     color: var(--brand);
+    background: rgba(255, 255, 255, 0.65);
   }
 
   &:focus-visible {
@@ -91,8 +149,9 @@
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  padding: 0.25rem 0.5rem;
-  border: 1px solid var(--line);
+  min-height: 28px;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid #cbd5d1;
   border-radius: 6px;
   background: var(--surface-subtle);
   color: var(--brand);
@@ -104,14 +163,20 @@
 
   &:hover {
     background: var(--brand-soft);
-    border-color: rgba(15, 110, 86, 0.25);
+    border-color: var(--brand);
+  }
+
+  &:focus-visible {
+    outline: 3px solid rgba(15, 110, 86, 0.22);
+    outline-offset: 1px;
   }
 }
 
 .tab-active {
+  border-color: #b7d7cc;
   color: var(--brand);
   background: #fff;
-  box-shadow: 0 1px 3px rgba(27, 44, 38, 0.08);
+  box-shadow: 0 1px 3px rgba(27, 44, 38, 0.1);
 }
 
 .tab-count {
@@ -177,13 +242,14 @@
 }
 
 .button-danger {
-  border-color: #f1c4c4;
-  color: #a23b3b;
-  background: #fff;
+  border-color: #fca5a5;
+  color: #b91c1c;
+  background: #fff5f5;
 
   &:hover:not(:disabled) {
-    border-color: #a23b3b;
-    background: #fdf2f2;
+    border-color: #ef4444;
+    background: #fee2e2;
+    color: #991b1b;
   }
 }
 

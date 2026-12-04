@@ -49,6 +49,15 @@ const DEFAULT_GUEST_AFFILIATION = 'Guest / Imported Attendee';
 const TEMP_PASSWORD_ALPHABET =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
+const ORGANIZER_EVENT_INCLUDE = {
+  organizer: { select: { id: true, email: true, fullName: true, affiliation: true } },
+  organizers: {
+    include: {
+      user: { select: { id: true, email: true, fullName: true, affiliation: true } },
+    },
+  },
+} satisfies Prisma.EventInclude;
+
 export interface GuestImportFile {
   originalname: string;
   buffer: Buffer;
@@ -2115,14 +2124,7 @@ export class EventsService {
     const updated = await this.prisma.event.update({
       where: { id: eventId },
       data,
-      include: {
-        organizer: { select: { id: true, email: true, fullName: true, affiliation: true } },
-        organizers: {
-          include: {
-            user: { select: { id: true, email: true, fullName: true, affiliation: true } },
-          },
-        },
-      },
+      include: ORGANIZER_EVENT_INCLUDE,
     });
 
     return this.toOrganizerEvent(updated, registrationsCount);

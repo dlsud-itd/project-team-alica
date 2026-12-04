@@ -84,6 +84,22 @@
             Showing 0 events
           }
         </span>
+
+        <label class="sort-control">
+          <span class="sort-label">Sort by</span>
+          <select
+            class="sort-select"
+            [value]="sortBy()"
+            (change)="setSortBy($any($event.target).value)"
+            aria-label="Sort events"
+          >
+            <option value="date-asc">Soonest first</option>
+            <option value="date-desc">Latest first</option>
+            <option value="title-asc">Title (A–Z)</option>
+            <option value="title-desc">Title (Z–A)</option>
+            <option value="spots-desc">Most spots left</option>
+          </select>
+        </label>
       </div>
     </section>
 

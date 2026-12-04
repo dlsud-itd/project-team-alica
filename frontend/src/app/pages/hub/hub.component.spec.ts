@@ -292,4 +292,104 @@ describe('HubComponent', () => {
     fixture.detectChanges();
     expect(compiled.querySelector('.error-state')?.textContent).toContain('Could not load your assigned stations');
   });
+
+  it('filters attending RSVPs by search, category, and status', () => {
+    const rsvpState = (rsvpService as unknown as { rsvpState: { set(v: unknown[]): void } }).rsvpState;
+    rsvpState.set([
+      {
+        ticketId: 't1',
+        ticketCode: 'CHK-111',
+        qrPayload: 'CHK-111',
+        ticketType: 'STUDENT',
+        status: 'Registered',
+        registeredAt: '2026-10-01T00:00:00Z',
+        firstScannedAt: null,
+        eventId: 'e1',
+        eventName: 'AI Summit',
+        eventSlug: 'ai-summit',
+        venue: 'Hall A',
+        startsAt: '2027-05-01T09:00:00Z',
+        endsAt: '2027-05-01T17:00:00Z',
+        category: 'CONFERENCE',
+        categoryLabel: 'Conference',
+        description: '',
+      },
+      {
+        ticketId: 't2',
+        ticketCode: 'CHK-222',
+        qrPayload: 'CHK-222',
+        ticketType: 'STUDENT',
+        status: 'Checked In',
+        registeredAt: '2026-10-01T00:00:00Z',
+        firstScannedAt: '2027-05-02T09:00:00Z',
+        eventId: 'e2',
+        eventName: 'Design Workshop',
+        eventSlug: 'design-workshop',
+        venue: 'Lab B',
+        startsAt: '2027-05-02T09:00:00Z',
+        endsAt: '2027-05-02T17:00:00Z',
+        category: 'WORKSHOP',
+        categoryLabel: 'Workshop',
+        description: '',
+      },
+    ]);
+
+    expect(component.filteredUpcomingRsvps().length).toBe(2);
+
+    component.attendingSearch.set('CHK-222');
+    expect(component.filteredUpcomingRsvps().map((r) => r.ticketCode)).toEqual(['CHK-222']);
+
+    component.resetAttendingFilters();
+    component.attendingCategory.set('Conference');
+    expect(component.filteredUpcomingRsvps().map((r) => r.eventId)).toEqual(['e1']);
+
+    component.resetAttendingFilters();
+    component.attendingStatus.set('Checked In');
+    expect(component.filteredUpcomingRsvps().map((r) => r.eventId)).toEqual(['e2']);
+  });
+
+  it('filters organized events by search, approval status, and visibility', () => {
+    const orgState = (organizerService as unknown as { eventState: { set(v: unknown[]): void } }).eventState;
+    orgState.set([
+      {
+        id: 'org-1',
+        name: 'Public Hackathon',
+        description: 'Build apps',
+        venue: 'Gym',
+        starts_at: '2027-06-01T09:00:00Z',
+        ends_at: '2027-06-01T17:00:00Z',
+        capacity: 100,
+        registrations_count: 10,
+        allow_walk_ins: false,
+        is_private: false,
+        approval_status: 'Approved',
+      },
+      {
+        id: 'org-2',
+        name: 'Private Meetup',
+        description: 'Team sync',
+        venue: 'Room 202',
+        starts_at: '2027-06-02T09:00:00Z',
+        ends_at: '2027-06-02T17:00:00Z',
+        capacity: 30,
+        registrations_count: 5,
+        allow_walk_ins: false,
+        is_private: true,
+        approval_status: 'Pending',
+      },
+    ]);
+
+    expect(component.filteredUpcomingOrganized().length).toBe(2);
+
+    component.organizingSearch.set('Room 202');
+    expect(component.filteredUpcomingOrganized().map((e) => e.id)).toEqual(['org-2']);
+
+    component.resetOrganizingFilters();
+    component.organizingStatus.set('Approved');
+    expect(component.filteredUpcomingOrganized().map((e) => e.id)).toEqual(['org-1']);
+
+    component.resetOrganizingFilters();
+    component.organizingVisibility.set('PRIVATE');
+    expect(component.filteredUpcomingOrganized().map((e) => e.id)).toEqual(['org-2']);
+  });
 });

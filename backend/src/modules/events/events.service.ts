@@ -172,6 +172,7 @@ export interface EventDetailResponseDto extends EventResponseDto {
   scheduleDateLabel: string;
   startDateIso: string;
   endDateIso: string;
+  archivedAt?: string | null;
   checkpoints: {
     id: string;
     name: string;
@@ -1300,6 +1301,7 @@ export class EventsService {
       scheduleDateLabel,
       startDateIso: ev.startDate.toISOString(),
       endDateIso: ev.endDate.toISOString(),
+      archivedAt: ev.archivedAt?.toISOString() ?? null,
       checkpoints: ev.checkpoints.map((c) => ({
         id: c.id,
         name: c.name,

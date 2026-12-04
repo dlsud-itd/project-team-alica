@@ -172,7 +172,7 @@
                 <span>View Pass</span>
               </button>
               <a [routerLink]="['/events', rsvp.eventSlug || rsvp.eventId]" [queryParams]="{ passport: 'true' }" class="btn-secondary-link">Full Details</a>
-              @if (rsvp.status !== 'Cancelled') {
+              @if (!past && !rsvp.archivedAt && rsvp.status !== 'Cancelled') {
                 <button
                   type="button"
                   class="btn-cancel-rsvp"
@@ -185,17 +185,67 @@
           </article>
         </ng-template>
 
-        @if (upcomingRsvps().length > 0) {
+        <div class="hub-toolbar" role="search" aria-label="Search and filter attending events">
+          <div class="hub-search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+              type="search"
+              class="hub-search-input"
+              placeholder="Search event, venue, or ticket code..."
+              [value]="attendingSearch()"
+              (input)="attendingSearch.set($any($event.target).value)"
+              aria-label="Search attending events"
+            />
+          </div>
+
+          <div class="hub-filter-group">
+            <select
+              class="hub-filter-select"
+              [value]="attendingCategory()"
+              (change)="attendingCategory.set($any($event.target).value)"
+              aria-label="Filter by category"
+            >
+              <option value="ALL">All categories</option>
+              @for (cat of attendingCategories(); track cat) {
+                <option [value]="cat">{{ cat }}</option>
+              }
+            </select>
+
+            <select
+              class="hub-filter-select"
+              [value]="attendingStatus()"
+              (change)="attendingStatus.set($any($event.target).value)"
+              aria-label="Filter by check-in status"
+            >
+              <option value="ALL">All statuses</option>
+              <option value="Registered">Registered</option>
+              <option value="Checked In">Checked In</option>
+            </select>
+
+            @if (attendingSearch() || attendingCategory() !== 'ALL' || attendingStatus() !== 'ALL') {
+              <button type="button" class="hub-filter-reset" (click)="resetAttendingFilters()">
+                Reset
+              </button>
+            }
+          </div>
+        </div>
+
+        @if (filteredUpcomingRsvps().length > 0) {
           <div class="cards-grid">
-            @for (rsvp of upcomingRsvps(); track rsvp.ticketCode) {
+            @for (rsvp of filteredUpcomingRsvps(); track rsvp.ticketCode) {
               <ng-container *ngTemplateOutlet="rsvpCard; context: { $implicit: rsvp, past: false }" />
             }
           </div>
+        } @else if (filteredPastRsvps().length === 0) {
+          <p class="no-upcoming">No matching reservations found.</p>
         } @else {
           <p class="no-upcoming">No upcoming events. Browse the Events page to claim a new pass.</p>
         }
 
-        @if (pastRsvps().length > 0) {
+        @if (filteredPastRsvps().length > 0) {
           <div class="past-section">
             <button
               type="button"
@@ -207,12 +257,12 @@
                 <polyline points="9 18 15 12 9 6"></polyline>
               </svg>
               <span>Archived events</span>
-              <span class="count-pill">{{ pastRsvps().length }}</span>
+              <span class="count-pill">{{ filteredPastRsvps().length }}</span>
             </button>
 
             @if (showPast()) {
               <div class="cards-grid past-grid">
-                @for (rsvp of pastRsvps(); track rsvp.ticketCode) {
+                @for (rsvp of filteredPastRsvps(); track rsvp.ticketCode) {
                   <ng-container *ngTemplateOutlet="rsvpCard; context: { $implicit: rsvp, past: true }" />
                 }
               </div>
@@ -342,17 +392,67 @@
           </article>
         </ng-template>
 
-        @if (upcomingOrganized().length > 0) {
+        <div class="hub-toolbar" role="search" aria-label="Search and filter organized events">
+          <div class="hub-search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+              type="search"
+              class="hub-search-input"
+              placeholder="Search organized event or venue..."
+              [value]="organizingSearch()"
+              (input)="organizingSearch.set($any($event.target).value)"
+              aria-label="Search organized events"
+            />
+          </div>
+
+          <div class="hub-filter-group">
+            <select
+              class="hub-filter-select"
+              [value]="organizingStatus()"
+              (change)="organizingStatus.set($any($event.target).value)"
+              aria-label="Filter by approval status"
+            >
+              <option value="ALL">All statuses</option>
+              <option value="Approved">Approved</option>
+              <option value="Pending">Pending</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+
+            <select
+              class="hub-filter-select"
+              [value]="organizingVisibility()"
+              (change)="organizingVisibility.set($any($event.target).value)"
+              aria-label="Filter by visibility"
+            >
+              <option value="ALL">All visibility</option>
+              <option value="PUBLIC">Public</option>
+              <option value="PRIVATE">Private</option>
+            </select>
+
+            @if (organizingSearch() || organizingStatus() !== 'ALL' || organizingVisibility() !== 'ALL') {
+              <button type="button" class="hub-filter-reset" (click)="resetOrganizingFilters()">
+                Reset
+              </button>
+            }
+          </div>
+        </div>
+
+        @if (filteredUpcomingOrganized().length > 0) {
           <div class="cards-grid">
-            @for (ev of upcomingOrganized(); track ev.id) {
+            @for (ev of filteredUpcomingOrganized(); track ev.id) {
               <ng-container *ngTemplateOutlet="organizerCard; context: { $implicit: ev, past: false }" />
             }
           </div>
+        } @else if (filteredPastOrganized().length === 0) {
+          <p class="no-upcoming">No matching organized events found.</p>
         } @else {
           <p class="no-upcoming">No upcoming events. Create a new one to get started.</p>
         }
 
-        @if (pastOrganized().length > 0) {
+        @if (filteredPastOrganized().length > 0) {
           <div class="past-section">
             <button
               type="button"
@@ -364,12 +464,12 @@
                 <polyline points="9 18 15 12 9 6"></polyline>
               </svg>
               <span>Archived events</span>
-              <span class="count-pill">{{ pastOrganized().length }}</span>
+              <span class="count-pill">{{ filteredPastOrganized().length }}</span>
             </button>
 
             @if (showPastOrganized()) {
               <div class="cards-grid past-grid">
-                @for (ev of pastOrganized(); track ev.id) {
+                @for (ev of filteredPastOrganized(); track ev.id) {
                   <ng-container *ngTemplateOutlet="organizerCard; context: { $implicit: ev, past: true }" />
                 }
               </div>

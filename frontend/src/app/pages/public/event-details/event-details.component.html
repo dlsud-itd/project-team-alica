@@ -405,7 +405,7 @@
                     <span>View Ticket Pass</span>
                   </a>
                 }
-                @if (activeTicketCode()) {
+                @if (activeTicketCode() && !isArchivedEvent()) {
                   <button
                     type="button"
                     class="btn-cancel-rsvp-link"

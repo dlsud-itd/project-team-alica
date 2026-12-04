@@ -30,6 +30,7 @@ export interface EventCardData {
 }
 
 export type CategoryFilter = 'ALL' | 'MY_EVENTS' | 'TODAY' | string;
+export type EventSortOption = 'date-asc' | 'date-desc' | 'title-asc' | 'title-desc' | 'spots-desc';
 
 export type EventRoleStatus =
   | 'ORGANIZER'
@@ -55,6 +56,7 @@ export class Events implements OnInit {
 
   readonly searchQuery = signal('');
   readonly selectedCategory = signal<CategoryFilter>('ALL');
+  readonly sortBy = signal<EventSortOption>('date-asc');
 
   readonly events = signal<EventCardData[]>([]);
   readonly loading = signal(false);
@@ -256,12 +258,13 @@ export class Events implements OnInit {
     }
   }
 
-  // Reactive Category Filter & Search
+  // Reactive Category Filter, Search & Sort
   readonly filteredEvents = computed(() => {
     const query = this.searchQuery().toLowerCase().trim();
     const cat = this.selectedCategory();
+    const sort = this.sortBy();
 
-    return this.events().filter((event) => {
+    const filtered = this.events().filter((event) => {
       const matchesCategory =
         cat === 'ALL'
           ? true
@@ -284,7 +287,28 @@ export class Events implements OnInit {
 
       return matchesCategory && matchesQuery;
     });
+
+    return [...filtered].sort((a, b) => {
+      switch (sort) {
+        case 'date-desc':
+          return this.parseEventDate(b.dateLabel) - this.parseEventDate(a.dateLabel);
+        case 'title-asc':
+          return a.title.localeCompare(b.title);
+        case 'title-desc':
+          return b.title.localeCompare(a.title);
+        case 'spots-desc':
+          return (b.spotsTotal - b.spotsTaken) - (a.spotsTotal - a.spotsTaken);
+        case 'date-asc':
+        default:
+          return this.parseEventDate(a.dateLabel) - this.parseEventDate(b.dateLabel);
+      }
+    });
   });
+
+  private parseEventDate(dateLabel: string): number {
+    const parsed = Date.parse(dateLabel);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
 
   // Modal State
   readonly activeRsvpEvent = signal<EventCardData | null>(null);
@@ -314,9 +338,15 @@ export class Events implements OnInit {
     this.currentPage.set(1);
   }
 
+  setSortBy(sort: EventSortOption): void {
+    this.sortBy.set(sort);
+    this.currentPage.set(1);
+  }
+
   resetFilters(): void {
     this.searchQuery.set('');
     this.selectedCategory.set('ALL');
+    this.sortBy.set('date-asc');
     this.currentPage.set(1);
   }
 

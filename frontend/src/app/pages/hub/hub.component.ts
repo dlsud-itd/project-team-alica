@@ -72,15 +72,40 @@ export class HubComponent implements OnInit {
   readonly showPast = signal(true);
   readonly showPastOrganized = signal(true);
 
+  readonly attendingSearch = signal('');
+  readonly attendingCategory = signal<string>('ALL');
+  readonly attendingStatus = signal<'ALL' | 'Registered' | 'Checked In'>('ALL');
+
+  readonly organizingSearch = signal('');
+  readonly organizingStatus = signal<'ALL' | 'Approved' | 'Pending' | 'Rejected'>('ALL');
+  readonly organizingVisibility = signal<'ALL' | 'PUBLIC' | 'PRIVATE'>('ALL');
+
+  readonly attendingCategories = computed(() => {
+    const unique = new Set(
+      this.rsvps()
+        .filter((r) => r.status !== 'Cancelled')
+        .map((r) => r.categoryLabel || r.category)
+        .filter((c): c is string => Boolean(c && c.trim())),
+    );
+    return Array.from(unique).sort((a, b) => a.localeCompare(b));
+  });
+
   readonly upcomingRsvps = computed(() =>
     this.rsvps()
-      .filter((r) => !this.hasEnded(r))
+      .filter((r) => r.status !== 'Cancelled' && !this.hasEnded(r))
       .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()),
   );
   readonly pastRsvps = computed(() =>
     this.rsvps()
-      .filter((r) => this.hasEnded(r))
+      .filter((r) => r.status !== 'Cancelled' && this.hasEnded(r))
       .sort((a, b) => new Date(b.endsAt).getTime() - new Date(a.endsAt).getTime()),
+  );
+
+  readonly filteredUpcomingRsvps = computed(() =>
+    this.upcomingRsvps().filter((r) => this.matchesAttendingFilters(r)),
+  );
+  readonly filteredPastRsvps = computed(() =>
+    this.pastRsvps().filter((r) => this.matchesAttendingFilters(r)),
   );
 
   readonly upcomingOrganized = computed(() =>
@@ -91,6 +116,67 @@ export class HubComponent implements OnInit {
       .filter((e) => this.hasOrganizedEnded(e))
       .sort((a, b) => new Date(b.ends_at).getTime() - new Date(a.ends_at).getTime()),
   );
+
+  readonly filteredUpcomingOrganized = computed(() =>
+    this.upcomingOrganized().filter((e) => this.matchesOrganizingFilters(e)),
+  );
+  readonly filteredPastOrganized = computed(() =>
+    this.pastOrganized().filter((e) => this.matchesOrganizingFilters(e)),
+  );
+
+  private matchesAttendingFilters(rsvp: AttendeeRsvp): boolean {
+    const query = this.attendingSearch().toLowerCase().trim();
+    const category = this.attendingCategory();
+    const status = this.attendingStatus();
+
+    const matchesQuery =
+      !query ||
+      rsvp.eventName.toLowerCase().includes(query) ||
+      rsvp.venue.toLowerCase().includes(query) ||
+      rsvp.ticketCode.toLowerCase().includes(query) ||
+      Boolean(rsvp.categoryLabel && rsvp.categoryLabel.toLowerCase().includes(query));
+
+    const matchesCategory =
+      category === 'ALL' ||
+      Boolean(rsvp.categoryLabel && rsvp.categoryLabel.toLowerCase() === category.toLowerCase()) ||
+      Boolean(rsvp.category && rsvp.category.toLowerCase() === category.toLowerCase());
+
+    const matchesStatus = status === 'ALL' || rsvp.status === status;
+
+    return matchesQuery && matchesCategory && matchesStatus;
+  }
+
+  private matchesOrganizingFilters(ev: OrganizerEvent): boolean {
+    const query = this.organizingSearch().toLowerCase().trim();
+    const status = this.organizingStatus();
+    const visibility = this.organizingVisibility();
+
+    const matchesQuery =
+      !query ||
+      ev.name.toLowerCase().includes(query) ||
+      ev.venue.toLowerCase().includes(query) ||
+      Boolean(ev.description && ev.description.toLowerCase().includes(query));
+
+    const matchesStatus = status === 'ALL' || ev.approval_status === status;
+    const matchesVisibility =
+      visibility === 'ALL' ||
+      (visibility === 'PRIVATE' && ev.is_private) ||
+      (visibility === 'PUBLIC' && !ev.is_private);
+
+    return matchesQuery && matchesStatus && matchesVisibility;
+  }
+
+  resetAttendingFilters(): void {
+    this.attendingSearch.set('');
+    this.attendingCategory.set('ALL');
+    this.attendingStatus.set('ALL');
+  }
+
+  resetOrganizingFilters(): void {
+    this.organizingSearch.set('');
+    this.organizingStatus.set('ALL');
+    this.organizingVisibility.set('ALL');
+  }
 
   // Booth stamp-card progress (keyed by ticket code)
   private readonly progressService = inject(AttendeeProgressService);
@@ -336,6 +422,7 @@ export class HubComponent implements OnInit {
   }
 
   private hasEnded(rsvp: AttendeeRsvp): boolean {
+    if (rsvp.archivedAt) return true;
     const end = new Date(rsvp.endsAt).getTime();
     return !isNaN(end) && end < this.now();
   }

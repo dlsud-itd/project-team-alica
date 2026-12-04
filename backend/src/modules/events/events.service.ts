@@ -233,8 +233,10 @@ export interface EventLiveKpisDto {
   totalVerifiedScans: number;
 }
 
-export interface HourlyFlowPointDto {
-  hour: string;
+export interface ScanFlowPointDto {
+  stationId: string;
+  /** Start of a 5-minute bucket (ISO). Only non-empty buckets are sent. */
+  bucketStart: string;
   scans: number;
 }
 
@@ -270,7 +272,7 @@ export interface EventLiveOverviewDto {
   startsAt: string;
   endsAt: string;
   kpis: EventLiveKpisDto;
-  hourlyFlow: HourlyFlowPointDto[];
+  scanFlow: ScanFlowPointDto[];
   stationTraffic: StationTrafficDto[];
   recentScans: RecentScanItemDto[];
   organizers?: EventOrganizerDto[];
@@ -2636,74 +2638,59 @@ export class EventsService {
   ): Promise<EventLiveOverviewDto> {
     const event = await this.findAccessibleEvent(user, eventId);
 
-    const totalRsvps = await this.prisma.ticket.count({
-      where: { eventId, status: { not: TicketStatus.CANCELLED } },
-    });
-    const checkedInAttendees = await this.prisma.ticket.count({
-      where: { eventId, status: TicketStatus.CHECKED_IN },
-    });
-
-    const checkpoints = await this.prisma.checkpoint.findMany({
-      where: { eventId, isActive: true, deletedAt: null },
-      include: {
-        _count: {
-          select: { attendanceLogs: true },
-        },
-      },
-      orderBy: { name: 'asc' },
-    });
-
-    const totalVerifiedScans = await this.prisma.attendanceLog.count({
-      where: { checkpoint: { eventId } },
-    });
-
-    const recentLogs = await this.prisma.attendanceLog.findMany({
-      where: { checkpoint: { eventId } },
-      include: {
-        checkpoint: true,
-        ticket: true,
-      },
-      orderBy: { scannedAt: 'desc' },
-      take: 20,
-    });
-
-    const allLogs = await this.prisma.attendanceLog.findMany({
-      where: { checkpoint: { eventId } },
-      select: { scannedAt: true },
-      orderBy: { scannedAt: 'asc' },
-    });
-
-    const hoursOrder = [
-      '8:00 AM',
-      '9:00 AM',
-      '10:00 AM',
-      '11:00 AM',
-      '12:00 PM',
-      '1:00 PM',
-      '2:00 PM',
-      '3:00 PM',
-      '4:00 PM',
-      '5:00 PM',
-    ];
-    const hourCounts: Record<string, number> = {};
-    for (const h of hoursOrder) {
-      hourCounts[h] = 0;
-    }
-
-    for (const log of allLogs) {
-      const date = new Date(log.scannedAt);
-      const hourNumber = date.getHours();
-      const period = hourNumber >= 12 ? 'PM' : 'AM';
-      const displayHour = hourNumber % 12 === 0 ? 12 : hourNumber % 12;
-      const key = `${displayHour}:00 ${period}`;
-      hourCounts[key] = (hourCounts[key] || 0) + 1;
-    }
-
-    const hourlyFlow: HourlyFlowPointDto[] = Object.keys(hourCounts).map(
-      (hour) => ({
-        hour,
-        scans: hourCounts[hour],
+    // Independent reads run together: against a remote DB each one is a full round trip.
+    const [
+      totalRsvps,
+      checkedInAttendees,
+      checkpoints,
+      totalVerifiedScans,
+      recentLogs,
+      flowLogs,
+      organizers,
+    ] = await Promise.all([
+      this.prisma.ticket.count({
+        where: { eventId, status: { not: TicketStatus.CANCELLED } },
       }),
+      this.prisma.ticket.count({
+        where: { eventId, status: TicketStatus.CHECKED_IN },
+      }),
+      this.prisma.checkpoint.findMany({
+        where: { eventId, isActive: true, deletedAt: null },
+        include: { _count: { select: { attendanceLogs: true } } },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.attendanceLog.count({ where: { checkpoint: { eventId } } }),
+      this.prisma.attendanceLog.findMany({
+        where: { checkpoint: { eventId } },
+        include: { checkpoint: true, ticket: true },
+        orderBy: { scannedAt: 'desc' },
+        take: 20,
+      }),
+      this.prisma.attendanceLog.findMany({
+        where: { checkpoint: { eventId } },
+        select: { checkpointId: true, scannedAt: true },
+      }),
+      this.getOrganizers(user, eventId),
+    ]);
+
+    // 5-minute buckets per station; the browser filters by station and re-buckets
+    // for its interval picker, so switching stations needs no extra request.
+    const BUCKET_MS = 5 * 60_000;
+    const flowCounts = new Map<string, ScanFlowPointDto>();
+    for (const log of flowLogs) {
+      const bucket = Math.floor(new Date(log.scannedAt).getTime() / BUCKET_MS) * BUCKET_MS;
+      const key = `${log.checkpointId}|${bucket}`;
+      const point = flowCounts.get(key);
+      if (point) point.scans += 1;
+      else
+        flowCounts.set(key, {
+          stationId: log.checkpointId,
+          bucketStart: new Date(bucket).toISOString(),
+          scans: 1,
+        });
+    }
+    const scanFlow = [...flowCounts.values()].sort((x, y) =>
+      x.bucketStart.localeCompare(y.bucketStart),
     );
 
     const maxStationScans = Math.max(
@@ -2760,10 +2747,10 @@ export class EventsService {
         activeStationsCount: checkpoints.length,
         totalVerifiedScans,
       },
-      hourlyFlow,
+      scanFlow,
       stationTraffic,
       recentScans,
-      organizers: await this.getOrganizers(user, eventId),
+      organizers,
     };
   }
 

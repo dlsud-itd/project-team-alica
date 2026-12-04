@@ -188,9 +188,7 @@
                   @if (canManage()) {
                     <span class="station-actions">
                       <button type="button" class="btn-add-sub" (click)="openEdit(item.station)">Edit</button>
-                      @if (item.station.type === 'BOOTH') {
-                        <button type="button" class="btn-add-sub" (click)="openSub(item.station)">+ Sub-booth</button>
-                      }
+                      <!-- "+ Sub-booth" hidden for the demo; restore: @if (item.station.type === 'BOOTH') { <button ... (click)="openSub(item.station)">+ Sub-booth</button> } -->
                       @if (canRemove(item.station)) {
                         <button type="button" class="btn-remove-booth" (click)="openRemove(item.station.id)">Remove</button>
                       }

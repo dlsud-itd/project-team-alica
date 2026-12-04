@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PrismaClient } from '@prisma/client';
+import { generate } from './seed-generate.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const client = new PrismaClient();
@@ -19,9 +20,12 @@ async function main() {
     );
 
   console.log(`Applying ${statements.length} seed statements...`);
-  for (const statement of statements) {
+  const dry = process.argv.includes('--dry');
+  for (const statement of dry ? [] : statements) {
     await client.$executeRawUnsafe(statement);
   }
+  // --dry: build everything inside a transaction, print the totals, then roll back.
+  await generate(client, { dry });
   console.log('Seeding complete!');
 }
 

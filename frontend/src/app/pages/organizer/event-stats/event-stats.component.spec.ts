@@ -31,12 +31,9 @@ const MOCK_OVERVIEW: EventLiveOverview = {
     activeStationsCount: 8,
     totalVerifiedScans: 6,
   },
-  hourlyFlow: [
-    { hour: '8:00 AM', scans: 3 },
-    { hour: '9:00 AM', scans: 1 },
-    { hour: '10:00 AM', scans: 1 },
-    { hour: '11:00 AM', scans: 1 },
-    { hour: '12:00 PM', scans: 0 },
+  scanFlow: [
+    { stationId: 'chk-gate-1', bucketStart: '2026-09-24T00:00:00.000Z', scans: 3 },
+    { stationId: 'chk-sub-1', bucketStart: '2026-09-24T01:00:00.000Z', scans: 1 },
   ],
   stationTraffic: [
     { id: 'chk-gate-1', name: 'Gate 1 (Main Entrance)', type: 'Main Entrance', scans: 3, percentage: 100 },
@@ -152,30 +149,39 @@ describe('EventStatsComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should render telemetry KPIs and calculate SVG points', () => {
+  it('should render telemetry KPIs and narrow the flow chart to the selected station', () => {
     expect(component.kpis().totalRsvps).toBe(1);
     expect(component.kpis().activeStationsCount).toBe(8);
-    expect(component.chartSvgData().points.length).toBe(5);
+    expect(component.chart().total).toBe(4);
+
+    fixture.componentRef.setInput('stationId', 'chk-sub-1');
+    fixture.detectChanges();
+    expect(component.chart().total).toBe(1);
   });
 
-  it('should group sub-booths under parent booth, compute sub-totals, and open detail card', () => {
+  it('should group sub-booths under parent booth and compute sub-totals', () => {
     expect(subBoothApiMock.listByEvent).toHaveBeenCalledWith('evt-devcon-manila-2026');
     expect(component.isSubBooth('chk-sub-1')).toBe(true);
     expect(component.subTotalFor('chk-booth-1')).toEqual({ scans: 1, count: 1 });
 
     const orderedIds = component.orderedStations().map((s) => s.id);
     expect(orderedIds).toEqual(['chk-gate-1', 'chk-booth-1', 'chk-sub-1', 'chk-plenary']);
+  });
 
-    component.openSubDetail('chk-sub-1');
+  it('makes every station row clickable and toggles the selection off on a second click', () => {
+    const emitted: string[] = [];
+    component.stationSelect.subscribe((id) => emitted.push(id));
+
+    const rows = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button.station-row');
+    expect(rows.length).toBe(4);
+    rows[0].click();
+    expect(emitted).toEqual(['chk-gate-1']);
+
+    fixture.componentRef.setInput('stationId', 'chk-gate-1');
     fixture.detectChanges();
-
-    const detail = component.selectedSub();
-    expect(detail).toBeTruthy();
-    expect(detail?.parentName).toBe('AWS Cloud Booth');
-    expect(detail?.parentScans).toBe(2);
-    expect(detail?.share).toBe(33);
-    expect(detail?.scans.length).toBe(1);
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('SUB-BOOTH: AWS Demo Station');
+    expect(component.selectedStation()?.id).toBe('chk-gate-1');
+    rows[0].click();
+    expect(emitted).toEqual(['chk-gate-1', '']);
   });
 
   it('is read-only and links to the Stations tab for organizers only', () => {

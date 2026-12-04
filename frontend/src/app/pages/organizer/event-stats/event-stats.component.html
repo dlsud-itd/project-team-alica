@@ -58,7 +58,11 @@
         </div>
         <strong class="kpi-metric">{{ kpis().venueOccupancy }}%</strong>
         <span class="kpi-subtext">
-          Max {{ kpis().maxCapacity ? (kpis().maxCapacity | number) : '1,240' }} guests
+          @if (kpis().maxCapacity) {
+            Max {{ kpis().maxCapacity | number }} guests
+          } @else {
+            No capacity set
+          }
         </span>
       </article>
 
@@ -79,58 +83,183 @@
 
     <!-- 2. Middle Row: Flow Chart & Station Traffic Breakdown -->
     <section class="telemetry-grid">
-      <!-- Hourly Arrival Flow Rate -->
+      <!-- Scan flow -->
       <article class="telemetry-card flow-card">
         <header class="telemetry-header">
           <div>
-            <h2 class="telemetry-title">HOURLY ARRIVAL FLOW RATE</h2>
-            <p class="telemetry-subtitle">Arrivals across all stations</p>
+            <h2 class="telemetry-title">SCAN FLOW</h2>
+            <p class="telemetry-subtitle">
+              @if (selectedStation(); as station) {
+                At <strong>{{ station.name }}</strong>
+                <button type="button" class="link-clear" (click)="selectStation(station.id)">Show all stations</button>
+              } @else {
+                All stations · click a station to narrow it down
+              }
+            </p>
           </div>
-          <div class="active-stream-badge">
-            <span class="pulse-dot" aria-hidden="true"></span>
-            <span>Active Stream</span>
+          <div class="refresh-status">
+            <span class="refresh-text" [class.refresh-text--busy]="refreshing()" aria-live="polite">{{ updatedLabel() }}</span>
+            <button
+              type="button"
+              class="btn-refresh"
+              (click)="fetchOverview(true)"
+              [disabled]="refreshing()"
+              title="Refresh now (also refreshes every 15 seconds)"
+              aria-label="Refresh now"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+            </button>
           </div>
         </header>
 
-        <div class="chart-wrapper">
-          <svg class="flow-svg" viewBox="0 0 600 160" preserveAspectRatio="none" aria-label="Hourly arrival chart">
-            <defs>
-              <linearGradient id="flowGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#10b981" stop-opacity="0.3"></stop>
-                <stop offset="100%" stop-color="#10b981" stop-opacity="0.0"></stop>
-              </linearGradient>
-            </defs>
-
-            <!-- Grid Lines -->
-            <line x1="40" y1="24" x2="560" y2="24" stroke="#eef1f0" stroke-width="1"></line>
-            <line x1="40" y1="69" x2="560" y2="69" stroke="#eef1f0" stroke-width="1"></line>
-            <line x1="40" y1="114" x2="560" y2="114" stroke="#eef1f0" stroke-width="1"></line>
-            <line x1="40" y1="136" x2="560" y2="136" stroke="#e2e5e9" stroke-width="1"></line>
-
-            <!-- Area & Path -->
-            @if (chartSvgData().area) {
-              <path [attr.d]="chartSvgData().area" fill="url(#flowGradient)"></path>
-              <path [attr.d]="chartSvgData().path" fill="none" stroke="#0f6e56" stroke-width="2.5" stroke-linecap="round"></path>
-
-              <!-- Points -->
-              @for (pt of chartSvgData().points; track pt.hour) {
-                <circle [attr.cx]="pt.x" [attr.cy]="pt.y" r="3.5" fill="#ffffff" stroke="#0f6e56" stroke-width="2"></circle>
+        <!-- Toolbar: day jumps left, bucket size right. Zoom lives under the navigator, Premiere-style. -->
+        <div class="flow-toolbar">
+          @if (days().length > 1) {
+            <div class="day-chips" role="group" aria-label="Jump to day">
+              @for (day of days(); track day.start) {
+                <button type="button" class="day-chip" [class.day-chip--on]="isDayActive(day)" (click)="jumpToDay(day)">
+                  {{ day.start | date: 'EEE, MMM d' }}
+                </button>
               }
+            </div>
+          }
+          <div class="seg" role="group" aria-label="Scans counted per">
+            <span class="seg-label">Per</span>
+            @for (opt of bucketOptions; track opt.minutes) {
+              <button
+                type="button"
+                class="seg-btn"
+                [class.seg-btn--on]="bucket() === opt.minutes"
+                [attr.aria-pressed]="bucket() === opt.minutes"
+                (click)="setBucket(opt.minutes)"
+              >
+                {{ opt.label }}
+              </button>
             }
-          </svg>
+          </div>
+        </div>
 
-          <!-- X-Axis Labels -->
-          <div class="chart-axis-labels">
-            <span>8:00</span>
-            <span>9:00</span>
-            <span>10:00</span>
-            <span>11:00</span>
-            <span>12:00</span>
-            <span>1:00</span>
-            <span>2:00</span>
-            <span>3:00</span>
-            <span>4:00</span>
-            <span>5:00</span>
+        <div class="flow-stats">
+          <p class="flow-total">
+            <strong>{{ chart().total | number }}</strong> {{ chart().total === 1 ? 'scan' : 'scans' }} in view
+          </p>
+          @if (chart().peak; as peak) {
+            <p class="flow-peak">
+              Peak <strong>{{ peak.scans }}</strong> {{ bucketLabel() }} · {{ peak.t | date: chart().pointFormat }}
+            </p>
+          }
+        </div>
+
+        <div class="chart-frame">
+          <div class="chart-y" aria-hidden="true">
+            <span>{{ chart().yMax }}</span>
+            <span>{{ chart().yMax / 2 }}</span>
+            <span>0</span>
+          </div>
+
+          <div
+            #plot
+            class="chart-plot"
+            [class.chart-plot--dragging]="dragging()"
+            (pointerdown)="startDrag($event, 'pan', plot)"
+            (pointermove)="onPointerMove($event, plot)"
+            (pointerup)="endDrag()"
+            (pointercancel)="endDrag()"
+            (pointerleave)="clearHover()"
+            (wheel)="onWheel($event, plot)"
+          >
+            <svg class="flow-svg" [attr.viewBox]="'0 0 ' + chartW + ' 180'" preserveAspectRatio="none" role="img" [attr.aria-label]="'Scan flow: ' + chart().total + ' scans in view'">
+              <defs>
+                <linearGradient id="flowGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#10b981" stop-opacity="0.28"></stop>
+                  <stop offset="100%" stop-color="#10b981" stop-opacity="0"></stop>
+                </linearGradient>
+              </defs>
+              <line x1="0" y1="10" x2="600" y2="10" class="grid-line"></line>
+              <line x1="0" y1="94" x2="600" y2="94" class="grid-line"></line>
+              <line x1="0" y1="178" x2="600" y2="178" class="grid-line grid-line--base"></line>
+              @for (tick of chart().ticks; track tick.t) {
+                <line [attr.x1]="tick.leftPct * 6" y1="10" [attr.x2]="tick.leftPct * 6" y2="178" class="grid-line grid-line--v"></line>
+              }
+              @if (chart().total > 0) {
+                <path [attr.d]="chart().area" fill="url(#flowGradient)"></path>
+                <path [attr.d]="chart().line" class="flow-line"></path>
+              }
+            </svg>
+
+            @for (pt of dots(); track pt.t) {
+              <span class="flow-dot" [style.left.%]="pt.leftPct" [style.top.%]="pt.topPct" aria-hidden="true"></span>
+            }
+
+            @if (chart().total === 0) {
+              <p class="chart-empty">No scans {{ selectedStation() ? 'at this station' : '' }} in this part of the timeline.</p>
+            }
+
+            @if (hoverPoint(); as pt) {
+              <span class="hover-guide" [style.left.%]="pt.leftPct" aria-hidden="true"></span>
+              <span class="hover-dot" [style.left.%]="pt.leftPct" [style.top.%]="pt.topPct" aria-hidden="true"></span>
+              <span class="hover-tip" [class.hover-tip--left]="pt.leftPct > 70" [style.left.%]="pt.leftPct">
+                <strong>{{ pt.scans }} {{ pt.scans === 1 ? 'scan' : 'scans' }}</strong>
+                {{ pt.t | date: chart().pointFormat }} – {{ pt.t + bucket() * 60000 | date: 'h:mm a' }}
+              </span>
+            }
+          </div>
+
+          <div class="chart-axis-labels" aria-hidden="true">
+            @for (tick of chart().ticks; track tick.t) {
+              <span [style.left.%]="tick.leftPct" [class.tick-start]="tick.leftPct < 6" [class.tick-end]="tick.leftPct > 90">
+                {{ tick.t | date: tick.format }}
+              </span>
+            }
+          </div>
+
+          <!-- Navigator: drag the window to pan, its edges to zoom, or click elsewhere to jump -->
+          <div
+            #track
+            class="mini-track"
+            title="Drag the window to pan · drag its edges to zoom · click to jump"
+            (pointerdown)="onMiniTrackDown($event, track)"
+            (pointermove)="onPointerMove($event)"
+            (pointerup)="endDrag()"
+            (pointercancel)="endDrag()"
+          >
+            <svg class="mini-svg" [attr.viewBox]="'0 0 ' + chartW + ' ' + miniH" preserveAspectRatio="none" aria-hidden="true">
+              <path [attr.d]="miniPath()" class="mini-area"></path>
+            </svg>
+            <span class="mini-dim" [style.left.%]="0" [style.width.%]="miniWindow().left"></span>
+            <span class="mini-dim" [style.left.%]="miniWindow().left + miniWindow().width" [style.right.%]="0"></span>
+            <div
+              class="mini-window"
+              [style.left.%]="miniWindow().left"
+              [style.width.%]="miniWindow().width"
+              (pointerdown)="startDrag($event, 'mini-pan', track)"
+            >
+              <span class="mini-handle mini-handle--left" (pointerdown)="startDrag($event, 'mini-left', track)"></span>
+              <span class="mini-handle mini-handle--right" (pointerdown)="startDrag($event, 'mini-right', track)"></span>
+            </div>
+          </div>
+          <div class="flow-footer">
+          <div class="zoom-control">
+            <button type="button" class="zoom-btn" (click)="zoomBy(1.5)" [disabled]="isFit()" aria-label="Zoom out">−</button>
+            <input
+              type="range"
+              class="zoom-slider"
+              min="0"
+              max="100"
+              step="1"
+              [value]="zoomValue()"
+              (input)="onZoomSlider($any($event.target).value)"
+              aria-label="Timeline zoom"
+            />
+            <button type="button" class="zoom-btn" (click)="zoomBy(1 / 1.5)" [disabled]="zoomValue() >= 100" aria-label="Zoom in">+</button>
+            <button type="button" class="seg-btn fit-btn" [class.seg-btn--on]="isFit()" (click)="fit()">Fit</button>
+          </div>
+            <p class="flow-range" title="Drag the chart or the window to pan · drag the window's edges or use the slider to zoom">
+              {{ view().start | date: rangeFormat() }} – {{ view().end | date: rangeFormat() }}
+            </p>
           </div>
         </div>
       </article>
@@ -157,104 +286,39 @@
             </p>
           } @else {
             @for (station of orderedStations(); track station.id) {
-              <div class="station-row" [class.station-row--sub]="isSubBooth(station.id)">
-                <div class="station-info">
-                  <span class="station-name">
-                    @if (isSubBooth(station.id)) {
-                      <button type="button" class="sub-link" (click)="openSubDetail(station.id)">
-                        {{ station.name }}
-                      </button>
-                      <span class="sub-tag">Sub-booth</span>
-                    } @else {
-                      {{ station.name }}
-                    }
-                    @if (station.type === 'Booth' || station.type === 'Session') {
-                      <span class="pass-tag" title="Visits here count as stamps on the attendee passport">Counts toward passport</span>
-                    }
-                  </span>
+              <button
+                type="button"
+                class="station-row"
+                [class.station-row--sub]="isSubBooth(station.id)"
+                [class.station-row--selected]="station.id === stationId()"
+                [attr.aria-pressed]="station.id === stationId()"
+                (click)="selectStation(station.id)"
+              >
+                <span class="station-info">
+                  <span class="station-name">{{ station.name }}</span>
                   <strong class="station-scans">{{ station.scans }} {{ station.scans === 1 ? 'scan' : 'scans' }}</strong>
-                </div>
+                </span>
 
-                @if (subTotalFor(station.id); as sub) {
-                  <p class="sub-total">
-                    Total with sub-booths: {{ station.scans + sub.scans }}
-                    {{ station.scans + sub.scans === 1 ? 'scan' : 'scans' }}
-                    ({{ sub.count }} {{ sub.count === 1 ? 'sub-booth' : 'sub-booths' }})
-                  </p>
-                }
+                <span class="station-tags">
+                  <span class="station-tag">{{ isSubBooth(station.id) ? 'Sub-booth' : station.type }}</span>
+                  @if (station.type === 'Booth' || station.type === 'Session') {
+                    <span class="station-tag station-tag--passport" title="Visits here count as stamps on the attendee passport">Passport</span>
+                  }
+                  @if (subTotalFor(station.id); as sub) {
+                    <span class="station-subtotal">
+                      {{ station.scans + sub.scans }} with {{ sub.count }} {{ sub.count === 1 ? 'sub-booth' : 'sub-booths' }}
+                    </span>
+                  }
+                </span>
 
-                <div class="station-track" aria-hidden="true">
-                  <div class="station-fill" [style.width.%]="station.percentage"></div>
-                </div>
-              </div>
+                <span class="station-track" aria-hidden="true">
+                  <span class="station-fill" [style.width.%]="station.percentage"></span>
+                </span>
+              </button>
             }
           }
         </div>
       </article>
     </section>
-
-    <!-- Sub-booth detail (opens when a sub-booth name is clicked) -->
-    @if (selectedSub(); as detail) {
-      <article class="telemetry-card sub-detail-card">
-        <header class="telemetry-header">
-          <div>
-            <h2 class="telemetry-title">SUB-BOOTH: {{ detail.station.name }}</h2>
-            <p class="telemetry-subtitle">Part of {{ detail.parentName }}</p>
-          </div>
-          <button type="button" class="btn-sub-cancel" (click)="closeSubDetail()">Close</button>
-        </header>
-
-        <div class="sub-detail-stats">
-          <div class="sub-detail-stat">
-            <strong>{{ detail.station.scans }}</strong>
-            <span>{{ detail.station.scans === 1 ? 'scan' : 'scans' }} at this sub-booth</span>
-          </div>
-          <div class="sub-detail-stat">
-            <strong>{{ detail.parentScans }}</strong>
-            <span>{{ detail.parentScans === 1 ? 'scan' : 'scans' }} at {{ detail.parentName }}</span>
-          </div>
-          <div class="sub-detail-stat">
-            <strong>{{ detail.share }}%</strong>
-            <span>of the booth and sub-booth total</span>
-          </div>
-        </div>
-
-        <h3 class="sub-detail-heading">Recent scans here</h3>
-        @if (detail.scans.length === 0) {
-          <p class="no-stations">No recent scans at this sub-booth yet.</p>
-        } @else {
-          <div class="stream-table-wrapper">
-            <table class="stream-table">
-              <thead>
-                <tr>
-                  <th scope="col">ATTENDEE</th>
-                  <th scope="col">PASS CODE</th>
-                  <th scope="col">TIME</th>
-                  <th scope="col">STATUS</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (scan of detail.scans; track scan.id) {
-                  <tr class="stream-row">
-                    <td class="td-attendee">
-                      <strong class="attendee-name">{{ scan.attendeeName }}</strong>
-                      <span class="attendee-org">{{ scan.affiliation }}</span>
-                    </td>
-                    <td class="td-code"><code class="pass-code">{{ scan.ticketCode }}</code></td>
-                    <td class="td-time"><span class="time-text">{{ scan.scannedAt | date: 'hh:mm:ss a' }}</span></td>
-                    <td class="td-status">
-                      <span class="stream-status-badge" [class.status-success]="scan.status === 'SUCCESS'" [class.status-duplicate]="scan.status === 'DUPLICATE'" [class.status-invalid]="scan.status === 'INVALID_TICKET'" [class.status-warning]="scan.status === 'WARNING_NO_MAIN_ENTRY'">
-                        {{ scan.statusLabel }}
-                      </span>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        }
-      </article>
-    }
-
   }
 </div>

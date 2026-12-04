@@ -811,6 +811,30 @@ describe('EventsService', () => {
       expect(checkpoints[1].parentId).toBe('chk-booth-1');
     });
 
+    it('sends sparse 5-minute scan buckets per station', async () => {
+      prisma.event.findFirst.mockResolvedValue(dbEvent({ staff: [] }));
+      prisma.checkpoint.findMany.mockResolvedValue([]);
+      prisma.attendanceLog.findMany.mockImplementation(async (args: { select?: unknown }) =>
+        args.select
+          ? [
+              { checkpointId: 'chk-a', scannedAt: new Date('2026-09-24T08:01:00Z') },
+              { checkpointId: 'chk-a', scannedAt: new Date('2026-09-24T08:04:59Z') },
+              { checkpointId: 'chk-b', scannedAt: new Date('2026-09-24T08:02:00Z') },
+              { checkpointId: 'chk-a', scannedAt: new Date('2026-09-24T09:30:00Z') },
+            ]
+          : [],
+      );
+
+      const overview = await service.getLiveOverview(dynamicOrganizer, 'evt-1');
+      prisma.attendanceLog.findMany.mockReset();
+
+      expect(overview.scanFlow).toEqual([
+        { stationId: 'chk-a', bucketStart: '2026-09-24T08:00:00.000Z', scans: 2 },
+        { stationId: 'chk-b', bucketStart: '2026-09-24T08:00:00.000Z', scans: 1 },
+        { stationId: 'chk-a', bucketStart: '2026-09-24T09:30:00.000Z', scans: 1 },
+      ]);
+    });
+
     it('lists scans with station/status filters and a capped limit', async () => {
       prisma.event.findFirst.mockResolvedValue(dbEvent({ staff: [] }));
       prisma.attendanceLog.findMany.mockResolvedValue([

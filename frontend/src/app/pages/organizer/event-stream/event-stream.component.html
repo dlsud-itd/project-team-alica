@@ -1,13 +1,20 @@
 <div class="overview-dashboard">
   @if (eventId()) {
-    <app-event-stats [eventId]="eventId()" />
+    <app-event-stats [eventId]="eventId()" [stationId]="stationFilter()" (stationSelect)="setStation($event)" />
   }
 
   <article class="telemetry-card activity-card">
     <header class="telemetry-header activity-header">
       <div>
         <h2 class="telemetry-title">CHECK-IN ACTIVITY STREAM</h2>
-        <p class="telemetry-subtitle">Every scan at every station, newest first. Refreshes every 15 seconds.</p>
+        <p class="telemetry-subtitle">
+          @if (selectedStationLabel(); as label) {
+            Scans at <strong>{{ label }}</strong>, newest first.
+            <button type="button" class="link-clear" (click)="setStation('')">Show all stations</button>
+          } @else {
+            Every scan at every station, newest first. Refreshes every 15 seconds.
+          }
+        </p>
       </div>
       <button type="button" class="btn-export-csv" (click)="exportCsv()" [disabled]="exporting()">
         <svg class="icon-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -45,7 +52,7 @@
     }
 
     <div class="stream-table-wrapper">
-      <table class="stream-table">
+      <table class="stream-table" [class.stream-table--loading]="loading() && scans().length > 0" [attr.aria-busy]="loading()">
         <thead>
           <tr>
             <th scope="col">ATTENDEE</th>

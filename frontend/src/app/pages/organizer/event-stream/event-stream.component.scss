@@ -27,3 +27,9 @@
   justify-content: center;
   margin-top: 14px;
 }
+
+/* Old rows stay visible but dimmed while a slow filter change loads. */
+.stream-table--loading {
+  opacity: 0.45;
+  transition: opacity 0.15s ease;
+}

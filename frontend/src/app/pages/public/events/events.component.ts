@@ -27,6 +27,7 @@ export interface EventCardData {
   staffIds?: string[];
   registeredUserIds?: string[];
   requireStudentId?: boolean;
+  endDateIso?: string;
 }
 
 export type CategoryFilter = 'ALL' | 'MY_EVENTS' | 'TODAY' | string;
@@ -119,8 +120,18 @@ export class Events implements OnInit {
       const raw = localStorage.getItem(CACHE_KEY);
       const timeRaw = localStorage.getItem(CACHE_TIME_KEY);
       if (raw && timeRaw) {
-        const events = JSON.parse(raw) as EventCardData[];
         const timestamp = parseInt(timeRaw, 10);
+        if (Number.isNaN(timestamp) || Date.now() - timestamp > CACHE_TTL_MS) {
+          return null;
+        }
+        const parsed = JSON.parse(raw) as EventCardData[];
+        if (!Array.isArray(parsed)) return null;
+        const now = Date.now();
+        const events = parsed.filter((ev) => {
+          if (!ev.endDateIso) return true;
+          const endMs = new Date(ev.endDateIso).getTime();
+          return Number.isNaN(endMs) || endMs >= now;
+        });
         return { events, timestamp };
       }
     } catch {}

@@ -1243,10 +1243,6 @@
   }
 }
 
-.dev-options {
-  padding-top: 4px;
-}
-
 /* Summary Modal Elements */
 .summary-metrics {
   display: grid;
@@ -1315,91 +1311,6 @@
       background-color: #ffedd5;
       padding: 2px 4px;
       border-radius: 4px;
-    }
-  }
-}
-
-.credentials-box {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  border: 1px solid var(--color-border-light, #e2e5e9);
-  border-radius: 8px;
-  padding: 16px;
-  background-color: var(--color-white, #ffffff);
-
-  .credentials-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 12px;
-
-    h3 {
-      margin: 0;
-      font-size: 14px;
-      font-weight: 700;
-      color: var(--color-charcoal-dark, #1a1a1a);
-    }
-
-    p {
-      margin: 2px 0 0;
-      font-size: 12px;
-      color: var(--color-slate-medium, #6b6b6b);
-    }
-
-    .btn-copy-all {
-      padding: 6px 14px;
-      background-color: var(--color-forest-green, #0f6e56);
-      border: none;
-      border-radius: 6px;
-      font-size: 12px;
-      font-weight: 600;
-      color: #ffffff;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: all 0.15s ease;
-
-      &:hover {
-        background-color: var(--color-emerald-accent, #1d9e75);
-      }
-    }
-  }
-
-  .credentials-scroll-area {
-    max-height: 220px;
-    overflow-y: auto;
-    border: 1px solid var(--color-border-light, #e2e5e9);
-    border-radius: 6px;
-  }
-
-  .credentials-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 12px;
-
-    th {
-      padding: 8px 12px;
-      background-color: #f7f9f8;
-      font-size: 10.5px;
-      font-weight: 700;
-      color: var(--color-slate-medium, #6b6b6b);
-      text-align: left;
-      border-bottom: 1px solid var(--color-border-light, #e2e5e9);
-    }
-
-    td {
-      padding: 8px 12px;
-      border-bottom: 1px solid #eef1f0;
-      color: var(--color-slate-dark, #5f5e5a);
-
-      code {
-        font-family: monospace;
-        font-size: 12px;
-        background-color: var(--color-mint-subtle, #f1f5f3);
-        padding: 2px 6px;
-        border-radius: 4px;
-        color: var(--color-charcoal-dark, #1a1a1a);
-      }
     }
   }
 }

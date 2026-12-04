@@ -54,7 +54,15 @@ export class GuestInvitationMailer {
       subject: `Your invitation to ${message.eventTitle}`,
       text,
       html,
-      attachments: [attachment],
+      attachments: [
+        attachment,
+        {
+          filename: `ticket-${message.ticketCode}-qr.png`,
+          content: attachment.content,
+          contentType: 'image/png',
+          contentDisposition: 'attachment',
+        },
+      ],
     });
 
     if (!result.success) {

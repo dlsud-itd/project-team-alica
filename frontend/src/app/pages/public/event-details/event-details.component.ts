@@ -466,14 +466,15 @@ export class EventDetailsComponent implements OnInit {
 
     this.progressLoading.set(true);
     this.progressError.set('');
+    this.loadCertificateStatus(idOrSlug);
     this.progressService.loadMyProgressForEvent(idOrSlug).subscribe({
       next: (progress) => {
         this.userProgress.set(progress);
         this.progressLoading.set(false);
-        if (progress) {
-          this.loadCertificateStatus(idOrSlug);
-        } else {
+        if (!progress) {
           this.certificateStatus.set(null);
+          this.certificateLoading.set(false);
+          this.certificateError.set('');
         }
       },
       error: () => {

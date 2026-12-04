@@ -607,4 +607,23 @@ describe('EventDetailsComponent', () => {
     expect(el.querySelector('#cert-viewer-title')?.textContent).toContain('DevCon Manila 2026');
     localStorage.removeItem(key);
   });
+
+  it('links "View in My Tickets" to /hub after RSVP confirmation', () => {
+    fixture.detectChanges();
+    httpTesting
+      .expectOne(`${environment.apiUrl}/events/devcon-manila-2026`)
+      .flush({ success: true, data: mockEvent });
+
+    component.openRsvpModal();
+    component.rsvpSuccess.set({
+      ticketCode: 'CHK-2026-NEW',
+      attendeeName: 'Alex Martin',
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const ticketsLink = el.querySelector<HTMLAnchorElement>('.rsvp-success-view .success-actions a');
+    expect(ticketsLink?.textContent).toContain('View in My Tickets');
+    expect(ticketsLink?.getAttribute('href')).toBe('/hub');
+  });
 });

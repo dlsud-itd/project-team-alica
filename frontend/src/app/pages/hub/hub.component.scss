@@ -434,9 +434,10 @@
   }
 }
 
-/* Empty & Loading states */
+/* Empty, Error & Loading states */
 .loading-state,
-.empty-state {
+.empty-state,
+.error-state {
   text-align: center;
   padding: 64px 20px;
   background: var(--color-white, #ffffff);
@@ -444,21 +445,32 @@
   border-radius: 12px;
 }
 
-.empty-icon {
+.error-state {
+  border-color: #fecaca;
+}
+
+.empty-icon,
+.error-icon {
   width: 48px;
   height: 48px;
   color: var(--color-gray-placeholder, #9a9a9a);
   margin-bottom: 16px;
 }
 
-.empty-state h3 {
+.error-icon {
+  color: #b91c1c;
+}
+
+.empty-state h3,
+.error-state h3 {
   font-size: 18px;
   font-weight: 700;
   color: var(--color-charcoal-dark, #1a1a1a);
   margin: 0 0 8px 0;
 }
 
-.empty-state p {
+.empty-state p,
+.error-state p {
   font-size: 14px;
   color: var(--color-slate-medium, #6b6b6b);
   margin: 0 0 20px 0;

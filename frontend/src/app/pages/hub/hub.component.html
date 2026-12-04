@@ -71,14 +71,38 @@
     }
   </nav>
 
+    <ng-template #errorState let-title="title" let-message="message" let-onRetry="onRetry">
+      <div class="error-state" role="alert">
+        <svg class="error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+        <h3>{{ title }}</h3>
+        <p>{{ message }}</p>
+        <button type="button" class="btn-primary" (click)="onRetry()">Try again</button>
+      </div>
+    </ng-template>
+
     <!-- TAB 1: ATTENDING -->
   @if (activeTab() === 'attending') {
     <section class="hub-section" aria-label="Attending events">
       @if (rsvpsLoading()) {
         <div class="loading-state">
-          <div class="spinner"></div>
+          <div class="spinner" aria-hidden="true"></div>
           <p>Loading your event reservations...</p>
         </div>
+      } @else if (rsvpsError() && rsvps().length === 0) {
+        <ng-container
+          *ngTemplateOutlet="
+            errorState;
+            context: {
+              title: 'Could not load your reservations',
+              message: rsvpsError(),
+              onRetry: retryRsvps
+            }
+          "
+        />
       } @else if (rsvps().length === 0) {
         <div class="empty-state">
           <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -204,9 +228,20 @@
     <section class="hub-section" aria-label="Organized events">
       @if (organizedLoading()) {
         <div class="loading-state">
-          <div class="spinner"></div>
+          <div class="spinner" aria-hidden="true"></div>
           <p>Loading your organized events...</p>
         </div>
+      } @else if (organizedError() && organizedEvents().length === 0) {
+        <ng-container
+          *ngTemplateOutlet="
+            errorState;
+            context: {
+              title: 'Could not load your organized events',
+              message: organizedError(),
+              onRetry: retryOrganized
+            }
+          "
+        />
       } @else if (organizedEvents().length === 0) {
         <div class="empty-state">
           <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -329,9 +364,20 @@
     <section class="hub-section" aria-label="Staffing stations">
       @if (staffingLoading()) {
         <div class="loading-state">
-          <div class="spinner"></div>
+          <div class="spinner" aria-hidden="true"></div>
           <p>Loading your assigned stations...</p>
         </div>
+      } @else if (staffingError() && assignedCheckpoints().length === 0) {
+        <ng-container
+          *ngTemplateOutlet="
+            errorState;
+            context: {
+              title: 'Could not load your assigned stations',
+              message: staffingError(),
+              onRetry: retryStaffing
+            }
+          "
+        />
       } @else if (assignedCheckpoints().length === 0) {
         <div class="empty-state">
           <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -432,7 +478,6 @@
   </div>
 }
 
-<<<<<<< HEAD
 <!-- REQUIREMENTS COMPLETE CELEBRATION -->
 @if (celebration(); as c) {
   <div class="modal-backdrop celebrate-backdrop" (click)="dismissCelebration()">

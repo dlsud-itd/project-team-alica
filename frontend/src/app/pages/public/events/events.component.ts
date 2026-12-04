@@ -57,6 +57,8 @@ export class Events implements OnInit {
   readonly selectedCategory = signal<CategoryFilter>('ALL');
 
   readonly events = signal<EventCardData[]>([]);
+  readonly loading = signal(false);
+  readonly loadError = signal('');
 
   constructor() {
     effect(() => {
@@ -74,13 +76,17 @@ export class Events implements OnInit {
   /**
    * Stale-While-Revalidate (SWR) Event Loader:
    * 1. Render from localStorage cache immediately if available (0ms).
-   * 2. If cache is missing or older than 5 minutes, fetch from API in background.
+   * 2. Fetch fresh events from the API and surface errors when no cached data is available.
    */
-  private loadEventsWithCache(): void {
+  loadEventsWithCache(): void {
     const cached = this.getCachedEvents();
-    if (cached && Array.isArray(cached.events) && cached.events.length > 0) {
+    const hasCached = Boolean(cached && Array.isArray(cached.events) && cached.events.length > 0);
+    if (hasCached && cached) {
       this.events.set(cached.events);
     }
+
+    this.loading.set(!hasCached);
+    this.loadError.set('');
 
     this.http
       .get<{ success: boolean; data: EventCardData[] }>(
@@ -88,13 +94,20 @@ export class Events implements OnInit {
       )
       .subscribe({
         next: (res) => {
+          this.loading.set(false);
           if (res?.success && Array.isArray(res.data)) {
             this.events.set(res.data);
             this.setCachedEvents(res.data);
           }
         },
         error: () => {
+          this.loading.set(false);
           // Keep showing cached events (if any) while the backend is unreachable
+          if (this.events().length === 0) {
+            this.loadError.set(
+              'Unable to load events right now. Please check your connection and try again.',
+            );
+          }
         },
       });
   }

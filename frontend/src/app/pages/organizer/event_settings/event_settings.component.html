@@ -271,7 +271,7 @@
     @if (event(); as ev) {
       @if (ev.approval_status !== 'Rejected' || ev.is_archived) {
         <section class="settings-card" aria-labelledby="archive-heading">
-          <header class="card-header">
+          <header class="card-header archive-header">
             <div>
               <h2 id="archive-heading" class="card-title">
                 {{ ev.is_archived ? 'Unarchive Event' : 'Archive Event Early' }}

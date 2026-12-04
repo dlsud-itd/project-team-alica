@@ -275,11 +275,9 @@ export class OrganizerEventsService {
       );
   }
 
-  /** stationId narrows only the hourly flow chart; KPIs and traffic stay event-wide. */
-  loadLiveOverview(eventId: UUID, stationId?: string): Observable<EventLiveOverview> {
-    const params: Record<string, string> = stationId ? { stationId } : {};
+  loadLiveOverview(eventId: UUID): Observable<EventLiveOverview> {
     return this.http
-      .get<ApiResponse<EventLiveOverview>>(`${this.api}/${eventId}/live-overview`, { params })
+      .get<ApiResponse<EventLiveOverview>>(`${this.api}/${eventId}/live-overview`)
       .pipe(map((res) => res.data));
   }
 

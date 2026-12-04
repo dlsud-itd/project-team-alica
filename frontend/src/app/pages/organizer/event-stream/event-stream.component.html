@@ -52,7 +52,7 @@
     }
 
     <div class="stream-table-wrapper">
-      <table class="stream-table">
+      <table class="stream-table" [class.stream-table--loading]="loading() && scans().length > 0" [attr.aria-busy]="loading()">
         <thead>
           <tr>
             <th scope="col">ATTENDEE</th>

@@ -338,13 +338,8 @@ export class EventsController {
   async getLiveOverview(
     @CurrentUser() user: UserSummaryDto,
     @Param('eventId') eventId: string,
-    @Query('stationId') stationId?: string,
   ): Promise<{ success: boolean; data: EventLiveOverviewDto }> {
-    const data = await this.eventsService.getLiveOverview(
-      user,
-      eventId,
-      stationId || undefined,
-    );
+    const data = await this.eventsService.getLiveOverview(user, eventId);
     return {
       success: true,
       data,

@@ -65,8 +65,10 @@ export interface EventLiveKpis {
   totalVerifiedScans: number;
 }
 
-export interface HourlyFlowPoint {
-  hour: string;
+/** Scans at one station within a 5-minute bucket (only non-empty buckets are sent). */
+export interface ScanFlowPoint {
+  stationId: string;
+  bucketStart: string;
   scans: number;
 }
 
@@ -103,7 +105,7 @@ export interface EventLiveOverview {
   startsAt: string;
   endsAt: string;
   kpis: EventLiveKpis;
-  hourlyFlow: HourlyFlowPoint[];
+  scanFlow: ScanFlowPoint[];
   stationTraffic: StationTraffic[];
   recentScans: RecentScanItem[];
   organizers?: EventOrganizer[];

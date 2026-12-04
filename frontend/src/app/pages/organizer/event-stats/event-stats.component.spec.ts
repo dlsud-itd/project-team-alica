@@ -31,12 +31,9 @@ const MOCK_OVERVIEW: EventLiveOverview = {
     activeStationsCount: 8,
     totalVerifiedScans: 6,
   },
-  hourlyFlow: [
-    { hour: '2026-09-24T00:00:00.000Z', scans: 3 },
-    { hour: '2026-09-24T01:00:00.000Z', scans: 1 },
-    { hour: '2026-09-24T02:00:00.000Z', scans: 1 },
-    { hour: '2026-09-24T03:00:00.000Z', scans: 1 },
-    { hour: '2026-09-24T04:00:00.000Z', scans: 0 },
+  scanFlow: [
+    { stationId: 'chk-gate-1', bucketStart: '2026-09-24T00:00:00.000Z', scans: 3 },
+    { stationId: 'chk-sub-1', bucketStart: '2026-09-24T01:00:00.000Z', scans: 1 },
   ],
   stationTraffic: [
     { id: 'chk-gate-1', name: 'Gate 1 (Main Entrance)', type: 'Main Entrance', scans: 3, percentage: 100 },
@@ -152,10 +149,14 @@ describe('EventStatsComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should render telemetry KPIs and calculate SVG points', () => {
+  it('should render telemetry KPIs and narrow the flow chart to the selected station', () => {
     expect(component.kpis().totalRsvps).toBe(1);
     expect(component.kpis().activeStationsCount).toBe(8);
-    expect(component.chartSvgData().points.length).toBe(5);
+    expect(component.chart().total).toBe(4);
+
+    fixture.componentRef.setInput('stationId', 'chk-sub-1');
+    fixture.detectChanges();
+    expect(component.chart().total).toBe(1);
   });
 
   it('should group sub-booths under parent booth and compute sub-totals', () => {

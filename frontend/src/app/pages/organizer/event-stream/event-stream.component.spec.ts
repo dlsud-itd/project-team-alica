@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { EventStreamComponent } from './event-stream.component';
 import { OrganizerEventsService } from '../../../core/organizer/organizer-events.service';
 import { RecentScanItem } from '../../../core/organizer/organizer.models';
@@ -30,7 +30,7 @@ describe('EventStreamComponent', () => {
       listScans: vi.fn().mockReturnValue(of([scan(1), scan(2)])),
       exportScansCsv: vi.fn().mockReturnValue(of('csv')),
       loadLiveOverview: () =>
-        of({ organizerId: 'usr-org', kpis: undefined, hourlyFlow: [], stationTraffic: [], recentScans: [] }),
+        of({ organizerId: 'usr-org', kpis: undefined, scanFlow: [], stationTraffic: [], recentScans: [] }),
     };
 
     await TestBed.configureTestingModule({
@@ -85,5 +85,19 @@ describe('EventStreamComponent', () => {
     expect(component.canLoadMore()).toBe(true);
     component.loadMore();
     expect(events.listScans).toHaveBeenLastCalledWith('evt-1', { stationId: undefined, status: undefined, limit: 300 });
+  });
+
+  it('ignores a slow older response that lands after a newer station pick', () => {
+    const older = new Subject<ReturnType<typeof scan>[]>();
+    const newer = new Subject<ReturnType<typeof scan>[]>();
+    events.listScans.mockReturnValueOnce(older).mockReturnValueOnce(newer);
+
+    component.loadScans(true); // e.g. a poll for all stations
+    component.setStation('sub-1');
+    newer.next([scan(9)]);
+    older.next([scan(1), scan(2), scan(3)]);
+
+    expect(component.scans().map((s) => s.id)).toEqual([scan(9).id]);
+    expect(component.stationFilter()).toBe('sub-1');
   });
 });

@@ -58,6 +58,9 @@ export class EventStreamComponent implements OnInit, OnDestroy {
   readonly canLoadMore = computed(() => this.scans().length >= this.limit() && this.limit() < 500);
 
   private pollSub?: Subscription;
+  /** Bumped per request so a slow, older response can't overwrite a newer filter. */
+  private requestSeq = 0;
+  private inFlight = false;
 
   ngOnInit(): void {
     this.route.parent?.paramMap.subscribe((params) => {
@@ -72,7 +75,7 @@ export class EventStreamComponent implements OnInit, OnDestroy {
     });
 
     this.pollSub = interval(15000).subscribe(() => {
-      if (document.visibilityState === 'visible' && this.eventId()) {
+      if (document.visibilityState === 'visible' && this.eventId() && !this.inFlight) {
         this.loadScans(true);
       }
     });
@@ -86,6 +89,8 @@ export class EventStreamComponent implements OnInit, OnDestroy {
     const id = this.eventId();
     if (!id) return;
     if (!isPolling) this.loading.set(true);
+    const seq = ++this.requestSeq;
+    this.inFlight = true;
 
     this.organizerEvents
       .listScans(id, {
@@ -94,12 +99,19 @@ export class EventStreamComponent implements OnInit, OnDestroy {
         limit: this.limit(),
       })
       .subscribe({
+        // May fire twice: cached rows from the last visit first, then the fresh copy.
         next: (list) => {
+          if (seq !== this.requestSeq) return;
           this.scans.set(list);
           this.loading.set(false);
           this.error.set('');
         },
+        complete: () => {
+          if (seq === this.requestSeq) this.inFlight = false;
+        },
         error: (err: { error?: { message?: string } }) => {
+          if (seq !== this.requestSeq) return;
+          this.inFlight = false;
           this.loading.set(false);
           if (!isPolling) this.error.set(err.error?.message || 'Could not load the scan stream.');
         },

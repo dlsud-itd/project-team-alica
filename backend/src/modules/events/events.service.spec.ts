@@ -811,27 +811,27 @@ describe('EventsService', () => {
       expect(checkpoints[1].parentId).toBe('chk-booth-1');
     });
 
-    it('builds a contiguous hourly flow, filtered to one station when asked', async () => {
+    it('sends sparse 5-minute scan buckets per station', async () => {
       prisma.event.findFirst.mockResolvedValue(dbEvent({ staff: [] }));
       prisma.checkpoint.findMany.mockResolvedValue([]);
-      prisma.attendanceLog.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
-        { scannedAt: new Date('2026-09-24T08:10:00Z') },
-        { scannedAt: new Date('2026-09-24T08:50:00Z') },
-        { scannedAt: new Date('2026-09-24T10:05:00Z') },
-      ]);
-
-      const overview = await service.getLiveOverview(dynamicOrganizer, 'evt-1', 'chk-booth-1');
-
-      expect(prisma.attendanceLog.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { checkpoint: { eventId: 'evt-1' }, checkpointId: 'chk-booth-1' },
-          select: { scannedAt: true },
-        }),
+      prisma.attendanceLog.findMany.mockImplementation(async (args: { select?: unknown }) =>
+        args.select
+          ? [
+              { checkpointId: 'chk-a', scannedAt: new Date('2026-09-24T08:01:00Z') },
+              { checkpointId: 'chk-a', scannedAt: new Date('2026-09-24T08:04:59Z') },
+              { checkpointId: 'chk-b', scannedAt: new Date('2026-09-24T08:02:00Z') },
+              { checkpointId: 'chk-a', scannedAt: new Date('2026-09-24T09:30:00Z') },
+            ]
+          : [],
       );
-      expect(overview.hourlyFlow).toEqual([
-        { hour: '2026-09-24T08:00:00.000Z', scans: 2 },
-        { hour: '2026-09-24T09:00:00.000Z', scans: 0 },
-        { hour: '2026-09-24T10:00:00.000Z', scans: 1 },
+
+      const overview = await service.getLiveOverview(dynamicOrganizer, 'evt-1');
+      prisma.attendanceLog.findMany.mockReset();
+
+      expect(overview.scanFlow).toEqual([
+        { stationId: 'chk-a', bucketStart: '2026-09-24T08:00:00.000Z', scans: 2 },
+        { stationId: 'chk-b', bucketStart: '2026-09-24T08:00:00.000Z', scans: 1 },
+        { stationId: 'chk-a', bucketStart: '2026-09-24T09:30:00.000Z', scans: 1 },
       ]);
     });
 

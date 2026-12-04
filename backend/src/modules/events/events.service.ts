@@ -698,7 +698,7 @@ export class EventsService {
         id: string;
         email: string;
         fullName: string;
-        tickets: Array<{ id: string; ticketCode: string }>;
+        tickets: Array<{ id: string; ticketCode: string; qrPayload?: string }>;
       };
       try {
         account = await this.prisma.user.create({
@@ -734,7 +734,7 @@ export class EventsService {
             id: true,
             email: true,
             fullName: true,
-            tickets: { select: { id: true, ticketCode: true } },
+            tickets: { select: { id: true, ticketCode: true, qrPayload: true } },
           },
         });
       } catch (error) {
@@ -767,6 +767,7 @@ export class EventsService {
           fullName: account.fullName,
           temporaryPassword,
           ticketCode: ticket.ticketCode,
+          qrPayload: ticket.qrPayload,
         });
       } catch (error) {
         emailStatus = 'FAILED';

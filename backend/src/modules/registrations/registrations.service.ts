@@ -5,10 +5,12 @@ import {
   ConflictException,
   ForbiddenException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { Prisma, TicketStatus, type Event, type Ticket } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { UserSummaryDto } from '../auth/auth.service.js';
+import { MailService } from '../mail/mail.service.js';
 import { generateTicketCode } from '../../common/ticket-code.js';
 import {
   canViewTicket,
@@ -73,7 +75,10 @@ export interface AttendeeRsvpDto {
 export class RegistrationsService {
   private readonly logger = new Logger(RegistrationsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly mailService?: MailService,
+  ) {}
 
   async create(
     dto: CreateRegistrationDto,
@@ -148,13 +153,49 @@ export class RegistrationsService {
       qrPayload: ticketCode,
     }));
 
+    const attendeeName = `${firstName} ${lastName}`.trim();
+    if (this.mailService?.sendTicketConfirmation) {
+      try {
+        const mailResult = await this.mailService.sendTicketConfirmation(
+          dto.email,
+          {
+            attendeeName,
+            eventTitle: event.title || 'Event',
+            ticketCode: ticket.ticketCode,
+            qrPayload: ticket.qrPayload,
+            venueName: event.venueName || 'TBA',
+            startDate: this.formatEventStartDate(event.startDate),
+          },
+        );
+        if (!mailResult.success) {
+          this.logger.warn(
+            `Failed to send ticket confirmation to ${dto.email}: ${mailResult.error ?? 'Unknown error'}`,
+          );
+        }
+      } catch (err) {
+        this.logger.warn(
+          `Failed to send ticket confirmation to ${dto.email}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+
     return {
       ticketCode: ticket.ticketCode,
       qrPayload: ticket.qrPayload,
-      attendeeName: `${firstName} ${lastName}`.trim(),
+      attendeeName,
       eventId: ticket.eventId,
       status: ticket.status,
     };
+  }
+
+  private formatEventStartDate(startDate?: Date | string | null): string {
+    if (!startDate) return 'TBA';
+    const parsed = startDate instanceof Date ? startDate : new Date(startDate);
+    if (Number.isNaN(parsed.getTime())) return 'TBA';
+    return parsed.toLocaleString('en-US', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
   }
 
   async findForUser(user: UserSummaryDto): Promise<TicketProfileDto> {

@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { createTicketQrAttachment } from '../../common/ticket-qr.js';
 import { MAIL_PROVIDER } from './mail.constants.js';
 import type {
   IMailProvider,
@@ -43,18 +44,23 @@ export class MailService {
   }
 
   /**
-   * Sends an event ticket confirmation email with ticket details and code.
+   * Sends an event ticket confirmation email with ticket details, code, and inline QR pass.
    */
   async sendTicketConfirmation(
     to: string,
     details: TicketConfirmationDetails,
   ): Promise<SendMailResult> {
-    const { html, text } = getTicketConfirmationEmailTemplate(details);
+    const { cid, attachment } = await createTicketQrAttachment({
+      ticketCode: details.ticketCode,
+      qrPayload: details.qrPayload,
+    });
+    const { html, text } = getTicketConfirmationEmailTemplate(details, cid);
     return this.sendMail({
       to,
       subject: `Registration Confirmed: ${details.eventTitle}`,
       html,
       text,
+      attachments: [attachment],
     });
   }
 
@@ -108,4 +114,3 @@ export class MailService {
     };
   }
 }
-

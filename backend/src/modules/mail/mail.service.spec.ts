@@ -56,11 +56,12 @@ describe('MailService', () => {
     expect(sent[0].html).toContain('Maria Santos');
   });
 
-  it('should send ticket confirmation email with ticket details', async () => {
+  it('should send ticket confirmation email with ticket details and inline QR attachment', async () => {
     const result = await service.sendTicketConfirmation('attendee@example.com', {
       attendeeName: 'Juan Dela Cruz',
       eventTitle: 'Tech Summit 2026',
       ticketCode: 'CHK-2026-9999A',
+      qrPayload: 'CHK-2026-9999A',
       venueName: 'Grand Auditorium',
       startDate: '2026-11-15 09:00 AM',
     });
@@ -73,6 +74,15 @@ describe('MailService', () => {
     expect(sent[0].html).toContain('CHK-2026-9999A');
     expect(sent[0].html).toContain('Juan Dela Cruz');
     expect(sent[0].html).toContain('Tech Summit 2026');
+    expect(sent[0].html).toContain('cid:ticket-qr-CHK-2026-9999A@checkpoint');
+    expect(sent[0].attachments).toHaveLength(1);
+    expect(sent[0].attachments?.[0]).toMatchObject({
+      filename: 'ticket-CHK-2026-9999A.png',
+      contentType: 'image/png',
+      cid: 'ticket-qr-CHK-2026-9999A@checkpoint',
+      contentDisposition: 'inline',
+    });
+    expect(Buffer.isBuffer(sent[0].attachments?.[0]?.content)).toBe(true);
   });
 
   it('should send test email', async () => {

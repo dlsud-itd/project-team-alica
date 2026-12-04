@@ -7,6 +7,7 @@ export class SmtpMailProvider implements IMailProvider {
   private readonly logger = new Logger(SmtpMailProvider.name);
   private transporter: Transporter;
   private defaultFrom: string;
+  private hasCredentials: boolean;
 
   constructor(private readonly configService: ConfigService) {
     const host = this.configService.get<string>('SMTP_HOST') || 'smtp.gmail.com';
@@ -17,22 +18,28 @@ export class SmtpMailProvider implements IMailProvider {
         : port === 465;
 
     const user = this.configService.get<string>('SMTP_USER') || '';
+    const rawPass =
+      this.configService.get<string>('SMTP_PASS') ||
+      this.configService.get<string>('SMTP_PASSWORD') ||
+      '';
     // Strip spaces in app passwords (Google displays them in 4x4 blocks like 'abcd efgh ijkl mnop')
-    const pass = (this.configService.get<string>('SMTP_PASS') || '').replace(/\s+/g, '');
+    const pass = host.includes('gmail') ? rawPass.replace(/\s+/g, '') : rawPass.trim();
 
+    this.hasCredentials = Boolean(user && pass);
     this.defaultFrom =
       this.configService.get<string>('SMTP_FROM') ||
+      this.configService.get<string>('MAIL_FROM') ||
       (user ? `Checkpoint <${user}>` : 'Checkpoint <no-reply@checkpoint.local>');
 
     this.transporter = nodemailer.createTransport({
       host,
       port,
       secure,
-      auth: user && pass ? { user, pass } : undefined,
+      auth: this.hasCredentials ? { user, pass } : undefined,
     });
 
     this.logger.log(
-      `SMTP Mail Provider initialized (Host: ${host}, Port: ${port}, Secure: ${secure}, Auth: ${user ? 'Configured' : 'None'})`,
+      `SMTP Mail Provider initialized (Host: ${host}, Port: ${port}, Secure: ${secure}, Auth: ${this.hasCredentials ? 'Configured' : 'None'})`,
     );
   }
 
@@ -64,9 +71,13 @@ export class SmtpMailProvider implements IMailProvider {
       const errorMessage = err instanceof Error ? err.message : String(err);
       this.logger.error(`Failed to send email: ${errorMessage}`);
 
-      if (errorMessage.includes('535') || errorMessage.includes('BadCredentials') || errorMessage.includes('Username and Password not accepted')) {
+      if (
+        errorMessage.includes('535') ||
+        errorMessage.includes('BadCredentials') ||
+        errorMessage.includes('Username and Password not accepted')
+      ) {
         this.logger.warn(
-          'Gmail authentication rejected. Ensure 2-Step Verification is ON and you are using a 16-character Google App Password (not your personal account password).',
+          'SMTP authentication rejected. Verify SMTP_USER, SMTP_PASS, and provider credentials.',
         );
       }
 
@@ -78,6 +89,11 @@ export class SmtpMailProvider implements IMailProvider {
   }
 
   async verifyConnection(): Promise<boolean> {
+    if (!this.hasCredentials) {
+      this.logger.warn('SMTP credentials (SMTP_USER / SMTP_PASS) are not configured.');
+      return false;
+    }
+
     try {
       await this.transporter.verify();
       this.logger.log('SMTP connection verification succeeded');
@@ -89,4 +105,3 @@ export class SmtpMailProvider implements IMailProvider {
     }
   }
 }
-

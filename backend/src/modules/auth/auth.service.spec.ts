@@ -15,7 +15,10 @@ import { UserRole } from '@prisma/client';
 describe('AuthService', () => {
   let service: AuthService;
   let prisma: PrismaService;
-  let mailService: { sendPasswordResetCode: ReturnType<typeof vi.fn> };
+  let mailService: {
+    sendPasswordResetCode: ReturnType<typeof vi.fn>;
+    sendWelcomeEmail: ReturnType<typeof vi.fn>;
+  };
 
   const mockUser = {
     id: 'usr-attendee-alen',
@@ -41,6 +44,7 @@ describe('AuthService', () => {
 
     mailService = {
       sendPasswordResetCode: vi.fn().mockResolvedValue({ success: true }),
+      sendWelcomeEmail: vi.fn().mockResolvedValue({ success: true }),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -182,6 +186,33 @@ describe('AuthService', () => {
 
       expect(res.user.email).toBe('newuser@example.com');
       expect(res.user.fullName).toBe('New User');
+      expect(res.token).toBeDefined();
+      expect(mailService.sendWelcomeEmail).toHaveBeenCalledWith(
+        'newuser@example.com',
+        'New User',
+      );
+    });
+
+    it('should still succeed if sending welcome email fails', async () => {
+      vi.spyOn(prisma.user, 'findUnique').mockResolvedValue(null);
+      vi.spyOn(prisma.user, 'create').mockResolvedValue({
+        id: 'usr-new-id',
+        email: 'newuser@example.com',
+        fullName: 'New User',
+        role: UserRole.ATTENDEE,
+        studentId: null,
+        affiliation: 'Attendee',
+        isActive: true,
+      } as any);
+      mailService.sendWelcomeEmail.mockRejectedValueOnce(new Error('SMTP down'));
+
+      const res = await service.register({
+        fullName: 'New User',
+        email: 'newuser@example.com',
+        password: 'SecurePassword123!',
+      });
+
+      expect(res.user.email).toBe('newuser@example.com');
       expect(res.token).toBeDefined();
     });
   });

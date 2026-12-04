@@ -191,6 +191,24 @@ export class AuthService {
       },
     });
 
+    if (this.mailService?.sendWelcomeEmail) {
+      try {
+        const mailResult = await this.mailService.sendWelcomeEmail(
+          user.email,
+          user.fullName,
+        );
+        if (!mailResult.success) {
+          this.logger.warn(
+            `Failed to send welcome email to ${user.email}: ${mailResult.error ?? 'Unknown error'}`,
+          );
+        }
+      } catch (err) {
+        this.logger.warn(
+          `Failed to send welcome email to ${user.email}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+
     const token = this.generateToken(user.id, user.email, user.role);
 
     return {

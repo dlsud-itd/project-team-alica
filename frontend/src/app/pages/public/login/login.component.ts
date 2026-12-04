@@ -103,12 +103,12 @@ export class Login implements OnInit {
     this.errorMessage = null;
     this.successMessage = null;
 
-    const { email, password } = this.loginForm.getRawValue();
+    const { email, password, rememberMe } = this.loginForm.getRawValue();
 
     this.auth.login({ email, password }).subscribe({
       next: (res) => {
         const { user, token } = res.data;
-        this.auth.setSession(user, token);
+        this.auth.setSession(user, token, rememberMe);
 
         if (user.mustChangePassword) {
           this.isLoading = false;
@@ -132,10 +132,6 @@ export class Login implements OnInit {
         }
       },
     });
-  }
-
-  signInWithGoogle(): void {
-    console.log('Google Sign-In initiated');
   }
 
   openForgotPasswordModal(): void {

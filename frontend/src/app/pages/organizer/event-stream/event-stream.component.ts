@@ -50,6 +50,10 @@ export class EventStreamComponent implements OnInit, OnDestroy {
     ]);
   });
 
+  readonly selectedStationLabel = computed(
+    () => this.stations().find((c) => c.id === this.stationFilter())?.name ?? '',
+  );
+
   /** True when the last load filled the page, so older scans may exist. */
   readonly canLoadMore = computed(() => this.scans().length >= this.limit() && this.limit() < 500);
 

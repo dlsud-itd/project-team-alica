@@ -2633,6 +2633,7 @@ export class EventsService {
   async getLiveOverview(
     user: UserSummaryDto,
     eventId: string,
+    stationId?: string,
   ): Promise<EventLiveOverviewDto> {
     const event = await this.findAccessibleEvent(user, eventId);
 
@@ -2667,44 +2668,36 @@ export class EventsService {
       take: 20,
     });
 
-    const allLogs = await this.prisma.attendanceLog.findMany({
-      where: { checkpoint: { eventId } },
+    // Flow chart can be narrowed to one station; KPIs and traffic stay event-wide.
+    const flowLogs = await this.prisma.attendanceLog.findMany({
+      where: {
+        checkpoint: { eventId },
+        ...(stationId ? { checkpointId: stationId } : {}),
+      },
       select: { scannedAt: true },
-      orderBy: { scannedAt: 'asc' },
     });
 
-    const hoursOrder = [
-      '8:00 AM',
-      '9:00 AM',
-      '10:00 AM',
-      '11:00 AM',
-      '12:00 PM',
-      '1:00 PM',
-      '2:00 PM',
-      '3:00 PM',
-      '4:00 PM',
-      '5:00 PM',
-    ];
-    const hourCounts: Record<string, number> = {};
-    for (const h of hoursOrder) {
-      hourCounts[h] = 0;
+    // Buckets are hour starts sent as ISO strings so the browser labels them in its own timezone.
+    const HOUR_MS = 3_600_000;
+    const hourCounts = new Map<number, number>();
+    for (const log of flowLogs) {
+      const bucket = Math.floor(new Date(log.scannedAt).getTime() / HOUR_MS) * HOUR_MS;
+      hourCounts.set(bucket, (hourCounts.get(bucket) ?? 0) + 1);
     }
 
-    for (const log of allLogs) {
-      const date = new Date(log.scannedAt);
-      const hourNumber = date.getHours();
-      const period = hourNumber >= 12 ? 'PM' : 'AM';
-      const displayHour = hourNumber % 12 === 0 ? 12 : hourNumber % 12;
-      const key = `${displayHour}:00 ${period}`;
-      hourCounts[key] = (hourCounts[key] || 0) + 1;
+    const hourlyFlow: HourlyFlowPointDto[] = [];
+    if (hourCounts.size > 0) {
+      const buckets = [...hourCounts.keys()];
+      const last = Math.max(...buckets);
+      // shortcut: shows at most the 12 hours up to the latest scan; add a range picker if multi-day events need more.
+      const start = Math.min(
+        Math.max(Math.min(...buckets), last - 11 * HOUR_MS),
+        last - HOUR_MS,
+      );
+      for (let t = start; t <= last; t += HOUR_MS) {
+        hourlyFlow.push({ hour: new Date(t).toISOString(), scans: hourCounts.get(t) ?? 0 });
+      }
     }
-
-    const hourlyFlow: HourlyFlowPointDto[] = Object.keys(hourCounts).map(
-      (hour) => ({
-        hour,
-        scans: hourCounts[hour],
-      }),
-    );
 
     const maxStationScans = Math.max(
       ...checkpoints.map((c) => c._count.attendanceLogs),

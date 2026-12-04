@@ -234,18 +234,42 @@
 }
 
 .chart-axis-labels {
-  display: flex;
-  justify-content: space-between;
-  padding: 0 40px;
+  position: relative;
+  height: 16px;
   font-size: 11px;
   color: var(--color-slate-medium, #6b6b6b);
+
+  span {
+    position: absolute;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+}
+
+.chart-empty {
+  margin: -90px 0 74px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--color-slate-medium, #6b6b6b);
+}
+
+.link-clear {
+  margin-left: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-forest-green, #0f6e56);
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 /* Station traffic */
 .station-list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 6px;
 }
 
 .no-stations {
@@ -257,7 +281,67 @@
 .station-row {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+
+  &:hover {
+    background: var(--color-mint-subtle, #f1f5f3);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-forest-green, #0f6e56);
+    outline-offset: 1px;
+  }
+}
+
+.station-row--selected,
+.station-row--selected:hover {
+  border-color: var(--color-forest-green, #0f6e56);
+  background: var(--color-mint-light, #e1f5ee);
+}
+
+/* Sub-booths hang off their booth with a guide line instead of a separate box. */
+.station-row--sub {
+  width: calc(100% - 18px);
+  margin-left: 18px;
+  border-left: 2px solid rgba(15, 110, 86, 0.25);
+  border-radius: 0 10px 10px 0;
+}
+
+.station-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.station-tag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--color-mint-light, #e1f5ee);
+  color: var(--color-forest-green, #0f6e56);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.station-tag--passport {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.station-subtotal {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--color-slate-medium, #6b6b6b);
 }
 
 .station-info {
@@ -280,6 +364,7 @@
 }
 
 .station-track {
+  display: block;
   width: 100%;
   height: 5px;
   background-color: var(--color-mint-subtle, #f1f5f3);
@@ -288,6 +373,7 @@
 }
 
 .station-fill {
+  display: block;
   height: 100%;
   background-color: var(--color-forest-green, #0f6e56);
   border-radius: 999px;
@@ -460,62 +546,6 @@
   }
 }
 
-/* ---- Sub-booth detail ---- */
-
-.sub-link {
-  padding: 0;
-  border: none;
-  background: none;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-forest-green, #0f6e56);
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.sub-detail-card {
-  border-color: rgba(15, 110, 86, 0.35);
-}
-
-.sub-detail-stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  margin-bottom: 16px;
-
-  @media (max-width: 600px) {
-    grid-template-columns: 1fr;
-  }
-}
-
-.sub-detail-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 12px 14px;
-  border: 1px solid var(--color-border-light, #e2e5e9);
-  border-radius: 10px;
-  background: var(--color-mint-subtle, #f1f5f3);
-
-  strong {
-    font-size: 22px;
-    font-weight: 800;
-    color: var(--color-charcoal-dark, #1a1a1a);
-  }
-
-  span {
-    font-size: 12px;
-    color: var(--color-slate-medium, #6b6b6b);
-  }
-}
-
-.sub-detail-heading {
-  margin: 0 0 8px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--color-charcoal-dark, #1a1a1a);
-}
-
 /* ---- Sub-booths ---- */
 
 .station-actions {
@@ -540,13 +570,6 @@
   }
 }
 
-.station-row--sub {
-  margin-left: 16px;
-  padding: 6px 10px;
-  border: 1px solid rgba(15, 110, 86, 0.2);
-  border-radius: 8px;
-  background: var(--color-mint-subtle, #f1f5f3);
-}
 
 .sub-tag {
   margin-left: 6px;
@@ -558,12 +581,6 @@
   font-weight: 600;
 }
 
-.sub-total {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--color-forest-green, #0f6e56);
-}
 
 .sub-form {
   display: flex;

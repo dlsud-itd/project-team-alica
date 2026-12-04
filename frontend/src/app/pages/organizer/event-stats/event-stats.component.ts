@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, OnDestroy, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Subscription, interval } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -10,8 +10,9 @@ import { SubBoothApi } from '../../../core/staff/sub-booth-api';
 
 /**
  * Live event numbers shown at the top of the Stream tab: KPIs, arrival flow
- * and station traffic (with a sub-booth drill-down). Read-only; stations are
- * managed in the Stations tab.
+ * and station traffic. Clicking a station selects it (the parent narrows the
+ * chart and the activity stream). Read-only; stations are managed in the
+ * Stations tab.
  */
 @Component({
   imports: [DatePipe, DecimalPipe, RouterLink],
@@ -25,6 +26,10 @@ export class EventStatsComponent implements OnInit, OnDestroy {
   private readonly stationsApi = inject(SubBoothApi);
 
   readonly eventId = input.required<string>();
+  /** Selected station id ('' = all). Owned by the parent so the stream table follows it. */
+  readonly stationId = input('');
+  readonly stationSelect = output<string>();
+  readonly lastUpdated = signal<Date | null>(null);
   readonly overview = signal<EventLiveOverview | null>(null);
   readonly loading = signal(true);
   readonly error = signal('');
@@ -44,7 +49,6 @@ export class EventStatsComponent implements OnInit, OnDestroy {
 
   readonly hourlyFlow = computed(() => this.overview()?.hourlyFlow ?? []);
   readonly stationTraffic = computed(() => this.overview()?.stationTraffic ?? []);
-  readonly recentScans = computed(() => this.overview()?.recentScans ?? []);
 
   /** Organizers get shortcuts to manage stations. */
   readonly canManageStations = computed(() => {
@@ -111,41 +115,13 @@ export class EventStatsComponent implements OnInit, OnDestroy {
     return this.parentOf().has(stationId);
   }
 
-  // Sub-booth detail panel
-  readonly selectedSubId = signal<string | null>(null);
+  readonly selectedStation = computed(
+    () => this.stationTraffic().find((s) => s.id === this.stationId()) ?? null,
+  );
 
-  readonly selectedSub = computed(() => {
-    const id = this.selectedSubId();
-    if (!id) return null;
-
-    const station = this.stationTraffic().find((s) => s.id === id);
-    if (!station) return null;
-
-    const parentId = this.parentOf().get(id);
-    const parentStation = this.stationTraffic().find((s) => s.id === parentId);
-    const parentName =
-      parentStation?.name ?? this.checkpoints().find((c) => c.id === parentId)?.name ?? 'Booth';
-    const parentScans = parentStation?.scans ?? 0;
-    const scans = this.recentScans().filter((scan) =>
-      scan.stationId ? scan.stationId === station.id : scan.stationName === station.name,
-    );
-    const totalWithParent = parentScans + station.scans;
-
-    return {
-      station,
-      parentName,
-      parentScans,
-      share: totalWithParent > 0 ? Math.round((station.scans / totalWithParent) * 100) : 0,
-      scans,
-    };
-  });
-
-  openSubDetail(stationId: string): void {
-    this.selectedSubId.set(stationId);
-  }
-
-  closeSubDetail(): void {
-    this.selectedSubId.set(null);
+  /** Clicking the selected station again clears the filter. */
+  selectStation(id: string): void {
+    this.stationSelect.emit(this.stationId() === id ? '' : id);
   }
 
   // SVG Chart calculation
@@ -165,9 +141,11 @@ export class EventStatsComponent implements OnInit, OnDestroy {
     const usableHeight = height - paddingY * 2;
 
     const points = flow.map((item, index) => {
-      const x = paddingX + (index / (flow.length - 1)) * usableWidth;
+      const x = flow.length === 1 ? width / 2 : paddingX + (index / (flow.length - 1)) * usableWidth;
       const y = height - paddingY - (item.scans / maxScans) * usableHeight;
-      return { x, y, scans: item.scans, hour: item.hour };
+      // Every other label once the axis gets crowded.
+      const showLabel = flow.length <= 8 || index % 2 === 0 || index === flow.length - 1;
+      return { x, y, scans: item.scans, hour: item.hour, leftPct: (x / width) * 100, showLabel };
     });
 
     if (points.length === 0) return { path: '', area: '', points: [], maxScans };
@@ -188,6 +166,13 @@ export class EventStatsComponent implements OnInit, OnDestroy {
           this.loadCheckpoints();
         });
       }
+    });
+    // Station change: refetch quietly so the dashboard doesn't flash a spinner.
+    effect(() => {
+      this.stationId();
+      untracked(() => {
+        if (this.overview()) this.fetchOverview(true);
+      });
     });
   }
 
@@ -214,9 +199,12 @@ export class EventStatsComponent implements OnInit, OnDestroy {
     }
     this.error.set('');
 
-    this.organizerEvents.loadLiveOverview(id).subscribe({
+    const station = this.stationId();
+    this.organizerEvents.loadLiveOverview(id, station || undefined).subscribe({
       next: (data) => {
+        if (station !== this.stationId()) return; // a newer station pick is in flight
         this.overview.set(data);
+        this.lastUpdated.set(new Date());
         this.loading.set(false);
       },
       error: (err: { error?: { message?: string } }) => {

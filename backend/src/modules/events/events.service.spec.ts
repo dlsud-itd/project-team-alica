@@ -811,6 +811,30 @@ describe('EventsService', () => {
       expect(checkpoints[1].parentId).toBe('chk-booth-1');
     });
 
+    it('builds a contiguous hourly flow, filtered to one station when asked', async () => {
+      prisma.event.findFirst.mockResolvedValue(dbEvent({ staff: [] }));
+      prisma.checkpoint.findMany.mockResolvedValue([]);
+      prisma.attendanceLog.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
+        { scannedAt: new Date('2026-09-24T08:10:00Z') },
+        { scannedAt: new Date('2026-09-24T08:50:00Z') },
+        { scannedAt: new Date('2026-09-24T10:05:00Z') },
+      ]);
+
+      const overview = await service.getLiveOverview(dynamicOrganizer, 'evt-1', 'chk-booth-1');
+
+      expect(prisma.attendanceLog.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { checkpoint: { eventId: 'evt-1' }, checkpointId: 'chk-booth-1' },
+          select: { scannedAt: true },
+        }),
+      );
+      expect(overview.hourlyFlow).toEqual([
+        { hour: '2026-09-24T08:00:00.000Z', scans: 2 },
+        { hour: '2026-09-24T09:00:00.000Z', scans: 0 },
+        { hour: '2026-09-24T10:00:00.000Z', scans: 1 },
+      ]);
+    });
+
     it('lists scans with station/status filters and a capped limit', async () => {
       prisma.event.findFirst.mockResolvedValue(dbEvent({ staff: [] }));
       prisma.attendanceLog.findMany.mockResolvedValue([

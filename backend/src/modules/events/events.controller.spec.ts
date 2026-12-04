@@ -212,7 +212,7 @@ describe('EventsController', () => {
     const overview = await controller.getLiveOverview(user, 'evt-1');
     expect(overview.success).toBe(true);
     expect(overview.data.id).toBe('evt-1');
-    expect(mockEventsService.getLiveOverview).toHaveBeenCalledWith(user, 'evt-1');
+    expect(mockEventsService.getLiveOverview).toHaveBeenCalledWith(user, 'evt-1', undefined);
 
     const checkpoints = await controller.getEventCheckpoints(user, 'evt-1');
     expect(checkpoints.success).toBe(true);

@@ -1951,6 +1951,22 @@ export class EventsService {
     this.logger.log(`Event '${eventId}' soft-deleted by ${user.id}`);
   }
 
+  /** Hard delete (admin only): permanently removes the event and all cascaded data. */
+  async hardDeleteAsAdmin(user: UserSummaryDto, eventId: string): Promise<void> {
+    this.assertAdminRole(user);
+
+    const event = await this.prisma.event.findUnique({
+      where: { id: eventId },
+      select: { id: true },
+    });
+    if (!event) {
+      throw new NotFoundException(`Event with ID '${eventId}' not found`);
+    }
+
+    await this.prisma.event.delete({ where: { id: eventId } });
+    this.logger.log(`Event '${eventId}' permanently deleted by admin ${user.id}`);
+  }
+
   async update(
     user: UserSummaryDto,
     eventId: string,

@@ -60,6 +60,15 @@
           } @else {
             <button type="button" class="button button-primary" (click)="ask('reactivate')">Reactivate</button>
           }
+          <button
+            type="button"
+            class="button button-danger"
+            [disabled]="isSelf()"
+            [title]="isSelf() ? 'You cannot delete your own account' : ''"
+            (click)="ask('delete-user')"
+          >
+            Delete permanently
+          </button>
         </div>
       </header>
 
@@ -253,7 +262,14 @@
       }
       <div class="edit-dialog-actions">
         <button class="button button-secondary" type="button" (click)="pending.set(null)">Cancel</button>
-        <button class="button button-primary" type="button" [disabled]="saving()" (click)="confirm()">
+        <button
+          class="button"
+          [class.button-danger]="pending() === 'delete-user'"
+          [class.button-primary]="pending() !== 'delete-user'"
+          type="button"
+          [disabled]="saving()"
+          (click)="confirm()"
+        >
           {{ saving() ? 'Saving…' : action.confirm }}
         </button>
       </div>

@@ -64,6 +64,14 @@ export class AdminEventsService {
       );
   }
 
+  hardDeleteEvent(eventId: UUID): Observable<void> {
+    return this.http.delete<void>(`${this.api}/admin/${eventId}`).pipe(
+      tap(() =>
+        this.eventState.update((events) => events.filter((event) => event.id !== eventId)),
+      ),
+    );
+  }
+
   setArchived(eventId: UUID, archived: boolean): Observable<AdminEvent> {
     return this.http
       .patch<ApiResponse<AdminEvent>>(`${this.api}/${eventId}/archive`, { archived })

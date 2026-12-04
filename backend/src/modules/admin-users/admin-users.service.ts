@@ -212,6 +212,29 @@ export class AdminUsersService {
     return this.findOne(admin, id);
   }
 
+  /** Hard delete: permanently removes the user, their owned events, and scan logs they recorded. */
+  async hardDelete(admin: UserSummaryDto, id: string): Promise<void> {
+    this.assertAdmin(admin);
+    if (id === admin.id) {
+      throw new BadRequestException('You cannot delete your own account');
+    }
+
+    const target = await this.prisma.user.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!target) {
+      throw new NotFoundException(`User '${id}' not found`);
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      // Event.organizer and AttendanceLog.scannedBy use onDelete: Restrict in Prisma.
+      await tx.event.deleteMany({ where: { organizerId: id } });
+      await tx.attendanceLog.deleteMany({ where: { scannedByUserId: id } });
+      await tx.user.delete({ where: { id } });
+    });
+  }
+
   private assertAdmin(user: UserSummaryDto): void {
     if (user.role !== 'ADMIN') {
       throw new ForbiddenException('Only administrators can manage users');

@@ -36,11 +36,33 @@ function userRow(overrides: Record<string, unknown> = {}) {
 }
 
 describe('AdminUsersService', () => {
-  let prisma: { user: { findMany: ReturnType<typeof vi.fn>; findFirst: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> } };
+  let prisma: {
+    user: {
+      findMany: ReturnType<typeof vi.fn>;
+      findFirst: ReturnType<typeof vi.fn>;
+      findUnique: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
+      delete: ReturnType<typeof vi.fn>;
+    };
+    event: { deleteMany: ReturnType<typeof vi.fn> };
+    attendanceLog: { deleteMany: ReturnType<typeof vi.fn> };
+    $transaction: ReturnType<typeof vi.fn>;
+  };
   let service: AdminUsersService;
 
   beforeEach(() => {
-    prisma = { user: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn() } };
+    prisma = {
+      user: {
+        findMany: vi.fn(),
+        findFirst: vi.fn(),
+        findUnique: vi.fn(),
+        update: vi.fn(),
+        delete: vi.fn(),
+      },
+      event: { deleteMany: vi.fn() },
+      attendanceLog: { deleteMany: vi.fn() },
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(prisma)),
+    };
     service = new AdminUsersService(prisma as unknown as PrismaService);
   });
 
@@ -107,5 +129,20 @@ describe('AdminUsersService', () => {
     const res = await service.update(admin, 'usr-1', { mustChangePassword: true });
     expect(prisma.user.update).toHaveBeenLastCalledWith({ where: { id: 'usr-1' }, data: { mustChangePassword: true } });
     expect(res.mustChangePassword).toBe(true);
+  });
+
+  it('hard-deletes a user and restricted relations in a transaction', async () => {
+    await expect(service.hardDelete(plain, 'usr-1')).rejects.toThrow(ForbiddenException);
+    await expect(service.hardDelete(admin, admin.id)).rejects.toThrow(BadRequestException);
+
+    prisma.user.findUnique.mockResolvedValueOnce(null);
+    await expect(service.hardDelete(admin, 'missing')).rejects.toThrow(NotFoundException);
+
+    prisma.user.findUnique.mockResolvedValueOnce({ id: 'usr-1' });
+    await service.hardDelete(admin, 'usr-1');
+
+    expect(prisma.event.deleteMany).toHaveBeenCalledWith({ where: { organizerId: 'usr-1' } });
+    expect(prisma.attendanceLog.deleteMany).toHaveBeenCalledWith({ where: { scannedByUserId: 'usr-1' } });
+    expect(prisma.user.delete).toHaveBeenCalledWith({ where: { id: 'usr-1' } });
   });
 });

@@ -169,6 +169,16 @@ export class EventsController {
     };
   }
 
+  @Delete('admin/:eventId')
+  @UseGuards(JwtAuthGuard)
+  async hardDeleteEventAsAdmin(
+    @CurrentUser() user: UserSummaryDto,
+    @Param('eventId') eventId: string,
+  ): Promise<{ success: boolean; message: string }> {
+    await this.eventsService.hardDeleteAsAdmin(user, eventId);
+    return { success: true, message: 'Event permanently deleted' };
+  }
+
   @Delete(':eventId')
   @UseGuards(JwtAuthGuard)
   async deleteEvent(

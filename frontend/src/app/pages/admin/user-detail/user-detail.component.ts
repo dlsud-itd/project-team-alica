@@ -1,12 +1,19 @@
 import { DatePipe, TitleCasePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AdminUsersService } from '../../../core/admin/admin-users.service';
 import { AdminUserDetail, AdminUserUpdate } from '../../../core/admin/admin.models';
 import { AuthService } from '../../../core/auth/auth.service';
 
-type PendingAction = 'grant-admin' | 'revoke-admin' | 'force-reset' | 'cancel-reset' | 'deactivate' | 'reactivate';
+type PendingAction =
+  | 'grant-admin'
+  | 'revoke-admin'
+  | 'force-reset'
+  | 'cancel-reset'
+  | 'deactivate'
+  | 'reactivate'
+  | 'delete-user';
 
 const ACTIONS: Record<PendingAction, { title: string; body: string; confirm: string; change: AdminUserUpdate; done: string }> = {
   'grant-admin': {
@@ -51,6 +58,13 @@ const ACTIONS: Record<PendingAction, { title: string; body: string; confirm: str
     change: { mustChangePassword: false },
     done: 'will no longer be asked to change their password.',
   },
+  'delete-user': {
+    title: 'Permanently delete this user?',
+    body: 'This cannot be undone. The user account, any events they own, and any scan logs they recorded will be permanently removed.',
+    confirm: 'Delete permanently',
+    change: {},
+    done: 'has been permanently deleted.',
+  },
 };
 
 @Component({
@@ -67,6 +81,7 @@ const ACTIONS: Record<PendingAction, { title: string; body: string; confirm: str
 export class AdminUserDetailPage {
   private readonly adminUsers = inject(AdminUsersService);
   private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
   private readonly userId = inject(ActivatedRoute).snapshot.paramMap.get('userId')!;
 
   readonly user = signal<AdminUserDetail | null>(null);
@@ -95,9 +110,26 @@ export class AdminUserDetailPage {
   }
 
   confirm(): void {
+    const actionKey = this.pending();
     const action = this.pendingAction();
-    if (!action) return;
+    if (!action || !actionKey) return;
     this.saving.set(true);
+
+    if (actionKey === 'delete-user') {
+      this.adminUsers.hardDelete(this.userId).subscribe({
+        next: () => {
+          this.saving.set(false);
+          this.pending.set(null);
+          void this.router.navigate(['/admin/users']);
+        },
+        error: (err: HttpErrorResponse) => {
+          this.saving.set(false);
+          this.actionError.set(err.error?.message ?? 'Could not delete this user. Please try again.');
+        },
+      });
+      return;
+    }
+
     this.adminUsers.update(this.userId, action.change).subscribe({
       next: (user) => {
         this.user.set(user);

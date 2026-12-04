@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { EventWizardComponent } from './event-wizard.component';
+import { CertificateService } from '../../../core/certificates/certificate.service';
 import { OrganizerEventsService } from '../../../core/organizer/organizer-events.service';
 import { OrganizerEvent } from '../../../core/organizer/organizer.models';
 
@@ -11,6 +12,9 @@ describe('EventWizardComponent', () => {
   let mockOrganizerEvents: {
     createEvent: ReturnType<typeof vi.fn>;
     searchOrganizerCandidates: ReturnType<typeof vi.fn>;
+  };
+  let mockCertificateService: {
+    uploadBackground: ReturnType<typeof vi.fn>;
   };
 
   const sampleEvent: OrganizerEvent = {
@@ -37,11 +41,15 @@ describe('EventWizardComponent', () => {
       createEvent: vi.fn().mockReturnValue(of(sampleEvent)),
       searchOrganizerCandidates: vi.fn().mockReturnValue(of([])),
     };
+    mockCertificateService = {
+      uploadBackground: vi.fn().mockReturnValue(of({ hasBackground: true })),
+    };
 
     await TestBed.configureTestingModule({
       imports: [EventWizardComponent],
       providers: [
         { provide: OrganizerEventsService, useValue: mockOrganizerEvents },
+        { provide: CertificateService, useValue: mockCertificateService },
       ],
     }).compileComponents();
 
@@ -367,6 +375,74 @@ describe('EventWizardComponent', () => {
       expect(component.booths().length).toBe(1);
       expect(component.booths()[0].name).toBe('Booth Beta');
       expect(component.currentStep()).toBe(4);
+    });
+  });
+
+  describe('optional certificate template upload', () => {
+    it('rejects unsupported file types and oversized files', async () => {
+      const badFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+      await component.handleCertificateFile(badFile);
+      expect(component.certificateError()).toContain('Unsupported file type');
+      expect(component.certificateFile()).toBeNull();
+
+      const bigFile = new File([new Uint8Array(9 * 1024 * 1024)], 'big.png', {
+        type: 'image/png',
+      });
+      await component.handleCertificateFile(bigFile);
+      expect(component.certificateError()).toContain('8MB');
+      expect(component.certificateFile()).toBeNull();
+    });
+
+    it('uploads the certificate template after creating the event and retries upload without duplicating creation', async () => {
+      const futureStart = new Date(Date.now() + 86400000).toISOString().slice(0, 16);
+      const futureEnd = new Date(Date.now() + 172800000).toISOString().slice(0, 16);
+      component.detailsForm.patchValue({
+        name: 'Cert Summit',
+        venue: 'Main Hall',
+        starts_at: futureStart,
+        ends_at: futureEnd,
+        capacity: 150,
+      });
+
+      const certFile = new File(['png-bytes'], 'certificate.png', { type: 'image/png' });
+      await component.handleCertificateFile(certFile);
+      expect(component.certificateFile()).toBe(certFile);
+      expect(component.certificateFileName()).toBe('certificate.png');
+
+      const savedSpy = vi.fn();
+      component.saved.subscribe(savedSpy);
+
+      // First attempt fails during certificate upload
+      mockCertificateService.uploadBackground.mockReturnValueOnce(
+        throwError(() => ({ error: { message: 'Storage timeout' } })),
+      );
+      component.submitEvent();
+
+      expect(mockOrganizerEvents.createEvent).toHaveBeenCalledTimes(1);
+      expect(mockCertificateService.uploadBackground).toHaveBeenCalledWith(
+        'evt-new-123',
+        certFile,
+        undefined,
+      );
+      expect(savedSpy).not.toHaveBeenCalled();
+      expect(component.errorMessage()).toContain('Storage timeout');
+
+      // Retry submits only the certificate upload without calling createEvent again
+      component.submitEvent();
+      expect(mockOrganizerEvents.createEvent).toHaveBeenCalledTimes(1);
+      expect(mockCertificateService.uploadBackground).toHaveBeenCalledTimes(2);
+      expect(savedSpy).toHaveBeenCalledWith(sampleEvent);
+    });
+
+    it('allows removing a selected certificate template', async () => {
+      const certFile = new File(['png-bytes'], 'certificate.png', { type: 'image/png' });
+      await component.handleCertificateFile(certFile);
+      expect(component.certificateFileName()).toBe('certificate.png');
+
+      component.removeCertificateFile();
+      expect(component.certificateFile()).toBeNull();
+      expect(component.certificateFileName()).toBeNull();
+      expect(component.certificatePreviewUrl()).toBeNull();
     });
   });
 });

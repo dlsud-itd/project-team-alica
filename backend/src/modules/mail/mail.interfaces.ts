@@ -4,6 +4,7 @@ export interface SendMailAttachment {
   path?: string;
   contentType?: string;
   cid?: string;
+  contentDisposition?: 'inline' | 'attachment';
 }
 
 export interface SendMailOptions {
@@ -37,4 +38,3 @@ export interface TicketConfirmationDetails {
   startDate: string;
   qrPayload?: string;
 }
-

@@ -304,6 +304,7 @@ describe('EventsService', () => {
       prisma.ticket.create.mockResolvedValue({
         id: 'tkt-maria',
         ticketCode: 'CHK-MARIA-1234',
+        qrPayload: 'CHK-MARIA-1234',
       });
 
       const result = await service.importGuestUsers(ORGANIZER, 'evt-1', {
@@ -331,6 +332,7 @@ describe('EventsService', () => {
         email: 'maria@example.org',
         fullName: 'Maria Santos',
         ticketCode: 'CHK-MARIA-1234',
+        qrPayload: 'CHK-MARIA-1234',
       });
     });
 
@@ -536,6 +538,37 @@ describe('EventsService', () => {
     const { data } = prisma.event.update.mock.calls[0][0];
     expect(data.approvalStatus).toBe(EventApprovalStatus.PENDING);
     expect(res.approval_status).toBe('Pending');
+  });
+
+  it('explicitly resubmits a rejected event and rejects resubmitting non-rejected events', async () => {
+    prisma.event.findFirst.mockResolvedValueOnce(
+      dbEvent({ approvalStatus: EventApprovalStatus.REJECTED }),
+    );
+    prisma.event.update.mockImplementationOnce(({ data }) =>
+      Promise.resolve(dbEvent({ approvalStatus: data.approvalStatus })),
+    );
+
+    const res = await service.resubmit(ORGANIZER, 'evt-1');
+    const { data } = prisma.event.update.mock.calls[0][0];
+    expect(data.approvalStatus).toBe(EventApprovalStatus.PENDING);
+    expect(res.approval_status).toBe('Pending');
+
+    prisma.event.findFirst.mockResolvedValueOnce(
+      dbEvent({ approvalStatus: EventApprovalStatus.APPROVED }),
+    );
+    await expect(service.resubmit(ORGANIZER, 'evt-1')).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('prevents archiving a rejected event', async () => {
+    prisma.event.findFirst.mockResolvedValue(
+      dbEvent({ approvalStatus: EventApprovalStatus.REJECTED }),
+    );
+
+    await expect(service.setArchived(ORGANIZER, 'evt-1', true)).rejects.toThrow(
+      BadRequestException,
+    );
   });
 
   it('updates category, banner image, and schedule', async () => {

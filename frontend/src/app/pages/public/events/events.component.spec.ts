@@ -381,6 +381,28 @@ describe('Events Component', () => {
     expect(component.events()).toEqual(API_EVENTS);
   });
 
+  it('should sort events by date, title, and spots remaining', () => {
+    component.events.set([
+      apiEvent({ id: 'evt-b', title: 'Beta Summit', category: 'Conference', dateLabel: 'Dec 20, 2026', spotsTotal: 100, spotsTaken: 80 }),
+      apiEvent({ id: 'evt-a', title: 'Alpha Expo', category: 'Expo', dateLabel: 'Dec 10, 2026', spotsTotal: 50, spotsTaken: 10 }),
+      apiEvent({ id: 'evt-c', title: 'Gamma Lab', category: 'Workshop', dateLabel: 'Dec 30, 2026', spotsTotal: 200, spotsTaken: 50 }),
+    ]);
+
+    expect(component.filteredEvents().map((e) => e.id)).toEqual(['evt-a', 'evt-b', 'evt-c']);
+
+    component.setSortBy('date-desc');
+    expect(component.filteredEvents().map((e) => e.id)).toEqual(['evt-c', 'evt-b', 'evt-a']);
+
+    component.setSortBy('title-asc');
+    expect(component.filteredEvents().map((e) => e.id)).toEqual(['evt-a', 'evt-b', 'evt-c']);
+
+    component.setSortBy('title-desc');
+    expect(component.filteredEvents().map((e) => e.id)).toEqual(['evt-c', 'evt-b', 'evt-a']);
+
+    component.setSortBy('spots-desc');
+    expect(component.filteredEvents().map((e) => e.id)).toEqual(['evt-c', 'evt-a', 'evt-b']);
+  });
+
   it('filters out ended events from localStorage cache before the API responds', () => {
     const pastIso = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     const futureIso = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();

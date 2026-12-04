@@ -172,7 +172,7 @@
                 <span>View Pass</span>
               </button>
               <a [routerLink]="['/events', rsvp.eventSlug || rsvp.eventId]" [queryParams]="{ passport: 'true' }" class="btn-secondary-link">Full Details</a>
-              @if (rsvp.status !== 'Cancelled') {
+              @if (!past && !rsvp.archivedAt && rsvp.status !== 'Cancelled') {
                 <button
                   type="button"
                   class="btn-cancel-rsvp"
@@ -185,17 +185,67 @@
           </article>
         </ng-template>
 
-        @if (upcomingRsvps().length > 0) {
+        <div class="hub-toolbar" role="search" aria-label="Search and filter attending events">
+          <div class="hub-search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+              type="search"
+              class="hub-search-input"
+              placeholder="Search event, venue, or ticket code..."
+              [value]="attendingSearch()"
+              (input)="attendingSearch.set($any($event.target).value)"
+              aria-label="Search attending events"
+            />
+          </div>
+
+          <div class="hub-filter-group">
+            <select
+              class="hub-filter-select"
+              [value]="attendingCategory()"
+              (change)="attendingCategory.set($any($event.target).value)"
+              aria-label="Filter by category"
+            >
+              <option value="ALL">All categories</option>
+              @for (cat of attendingCategories(); track cat) {
+                <option [value]="cat">{{ cat }}</option>
+              }
+            </select>
+
+            <select
+              class="hub-filter-select"
+              [value]="attendingStatus()"
+              (change)="attendingStatus.set($any($event.target).value)"
+              aria-label="Filter by check-in status"
+            >
+              <option value="ALL">All statuses</option>
+              <option value="Registered">Registered</option>
+              <option value="Checked In">Checked In</option>
+            </select>
+
+            @if (attendingSearch() || attendingCategory() !== 'ALL' || attendingStatus() !== 'ALL') {
+              <button type="button" class="hub-filter-reset" (click)="resetAttendingFilters()">
+                Reset
+              </button>
+            }
+          </div>
+        </div>
+
+        @if (filteredUpcomingRsvps().length > 0) {
           <div class="cards-grid">
-            @for (rsvp of upcomingRsvps(); track rsvp.ticketCode) {
+            @for (rsvp of filteredUpcomingRsvps(); track rsvp.ticketCode) {
               <ng-container *ngTemplateOutlet="rsvpCard; context: { $implicit: rsvp, past: false }" />
             }
           </div>
+        } @else if (filteredPastRsvps().length === 0) {
+          <p class="no-upcoming">No matching reservations found.</p>
         } @else {
           <p class="no-upcoming">No upcoming events. Browse the Events page to claim a new pass.</p>
         }
 
-        @if (pastRsvps().length > 0) {
+        @if (filteredPastRsvps().length > 0) {
           <div class="past-section">
             <button
               type="button"
@@ -207,12 +257,12 @@
                 <polyline points="9 18 15 12 9 6"></polyline>
               </svg>
               <span>Archived events</span>
-              <span class="count-pill">{{ pastRsvps().length }}</span>
+              <span class="count-pill">{{ filteredPastRsvps().length }}</span>
             </button>
 
             @if (showPast()) {
               <div class="cards-grid past-grid">
-                @for (rsvp of pastRsvps(); track rsvp.ticketCode) {
+                @for (rsvp of filteredPastRsvps(); track rsvp.ticketCode) {
                   <ng-container *ngTemplateOutlet="rsvpCard; context: { $implicit: rsvp, past: true }" />
                 }
               </div>
@@ -286,18 +336,19 @@
               <span>{{ ev.venue }}</span>
             </div>
 
-            @if (!past) {
-              @if (ev.approval_status === 'Pending' && !ev.is_private) {
-                <div class="review-note" data-status="Pending" role="status">
-                  <strong>Waiting for admin review</strong>
-                  <p>This event will appear on the Events page once an admin approves it.</p>
-                </div>
-              } @else if (ev.approval_status === 'Rejected') {
-                <div class="review-note" data-status="Rejected">
-                  <strong>Rejected by admin</strong>
-                  <p>Edit the event details and resubmit for review.</p>
-                </div>
+            @if (ev.approval_status === 'Rejected') {
+              <div class="review-note" data-status="Rejected">
+                <strong>Rejected by admin</strong>
+                <p>Edit details in Workspace, resubmit for review, or delete this event.</p>
+              </div>
+              @if (resubmitError()[ev.id]; as err) {
+                <div class="card-inline-error" role="alert">{{ err }}</div>
               }
+            } @else if (!past && ev.approval_status === 'Pending' && !ev.is_private) {
+              <div class="review-note" data-status="Pending" role="status">
+                <strong>Waiting for admin review</strong>
+                <p>This event will appear on the Events page once an admin approves it.</p>
+              </div>
             }
 
             <div class="stats-row">
@@ -313,25 +364,95 @@
 
             <div class="card-actions">
               <a [routerLink]="['/organizer/events', ev.id, 'overview']" class="btn-primary-outline">Workspace</a>
-              <a [routerLink]="['/organizer/events', ev.id, 'guests']" class="btn-secondary-link">Guests</a>
-              @if (!past) {
-                <a [routerLink]="['/organizer/events', ev.id, 'scanner']" class="btn-secondary-link">Scanner</a>
+              @if (ev.approval_status === 'Rejected') {
+                <button
+                  type="button"
+                  class="btn-resubmit"
+                  [disabled]="resubmittingEventId() === ev.id"
+                  (click)="resubmitOrganizedEvent(ev)"
+                >
+                  {{ resubmittingEventId() === ev.id ? 'Resubmitting…' : 'Resubmit' }}
+                </button>
+                @if (canDeleteOrganized(ev)) {
+                  <button
+                    type="button"
+                    class="btn-cancel-rsvp"
+                    (click)="openDeleteEvent(ev)"
+                  >
+                    Delete
+                  </button>
+                }
+              } @else {
+                <a [routerLink]="['/organizer/events', ev.id, 'guests']" class="btn-secondary-link">Guests</a>
+                @if (!past) {
+                  <a [routerLink]="['/organizer/events', ev.id, 'scanner']" class="btn-secondary-link">Scanner</a>
+                }
               }
             </div>
           </article>
         </ng-template>
 
-        @if (upcomingOrganized().length > 0) {
+        <div class="hub-toolbar" role="search" aria-label="Search and filter organized events">
+          <div class="hub-search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+              type="search"
+              class="hub-search-input"
+              placeholder="Search organized event or venue..."
+              [value]="organizingSearch()"
+              (input)="organizingSearch.set($any($event.target).value)"
+              aria-label="Search organized events"
+            />
+          </div>
+
+          <div class="hub-filter-group">
+            <select
+              class="hub-filter-select"
+              [value]="organizingStatus()"
+              (change)="organizingStatus.set($any($event.target).value)"
+              aria-label="Filter by approval status"
+            >
+              <option value="ALL">All statuses</option>
+              <option value="Approved">Approved</option>
+              <option value="Pending">Pending</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+
+            <select
+              class="hub-filter-select"
+              [value]="organizingVisibility()"
+              (change)="organizingVisibility.set($any($event.target).value)"
+              aria-label="Filter by visibility"
+            >
+              <option value="ALL">All visibility</option>
+              <option value="PUBLIC">Public</option>
+              <option value="PRIVATE">Private</option>
+            </select>
+
+            @if (organizingSearch() || organizingStatus() !== 'ALL' || organizingVisibility() !== 'ALL') {
+              <button type="button" class="hub-filter-reset" (click)="resetOrganizingFilters()">
+                Reset
+              </button>
+            }
+          </div>
+        </div>
+
+        @if (filteredUpcomingOrganized().length > 0) {
           <div class="cards-grid">
-            @for (ev of upcomingOrganized(); track ev.id) {
+            @for (ev of filteredUpcomingOrganized(); track ev.id) {
               <ng-container *ngTemplateOutlet="organizerCard; context: { $implicit: ev, past: false }" />
             }
           </div>
+        } @else if (filteredPastOrganized().length === 0) {
+          <p class="no-upcoming">No matching organized events found.</p>
         } @else {
           <p class="no-upcoming">No upcoming events. Create a new one to get started.</p>
         }
 
-        @if (pastOrganized().length > 0) {
+        @if (filteredPastOrganized().length > 0) {
           <div class="past-section">
             <button
               type="button"
@@ -343,12 +464,12 @@
                 <polyline points="9 18 15 12 9 6"></polyline>
               </svg>
               <span>Archived events</span>
-              <span class="count-pill">{{ pastOrganized().length }}</span>
+              <span class="count-pill">{{ filteredPastOrganized().length }}</span>
             </button>
 
             @if (showPastOrganized()) {
               <div class="cards-grid past-grid">
-                @for (ev of pastOrganized(); track ev.id) {
+                @for (ev of filteredPastOrganized(); track ev.id) {
                   <ng-container *ngTemplateOutlet="organizerCard; context: { $implicit: ev, past: true }" />
                 }
               </div>
@@ -579,6 +700,60 @@
           (click)="closeCancelRsvp()"
         >
           Keep RSVP
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- DELETE REJECTED EVENT CONFIRMATION DIALOG -->
+@if (deletingEvent(); as ev) {
+  <div class="modal-backdrop" (click)="closeDeleteEvent()">
+    <div
+      class="modal-card modal-confirm-danger"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="delete-event-title"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="modal-header">
+        <h3 id="delete-event-title" class="danger-heading">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20" aria-hidden="true">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+            <line x1="12" y1="9" x2="12" y2="13"></line>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+          <span>Delete Event</span>
+        </h3>
+        <button type="button" class="btn-close-modal" (click)="closeDeleteEvent()" aria-label="Close">×</button>
+      </div>
+
+      <div class="modal-body">
+        <p class="danger-copy">
+          Deleting <strong>{{ ev.name }}</strong> will remove it from your hub and organizer workspace. Existing tickets and scan history, if any, are kept.
+        </p>
+        @if (deleteEventError()) {
+          <div class="alert-error" role="alert">{{ deleteEventError() }}</div>
+        }
+      </div>
+
+      <div class="modal-footer modal-footer-split">
+        <button
+          type="button"
+          class="btn-danger-confirm"
+          [disabled]="isDeletingEvent()"
+          (click)="confirmDeleteEvent()"
+        >
+          {{ isDeletingEvent() ? 'Deleting…' : 'Delete Event' }}
+        </button>
+        <button
+          type="button"
+          class="btn-secondary"
+          [disabled]="isDeletingEvent()"
+          autofocus
+          (click)="closeDeleteEvent()"
+        >
+          Keep Event
         </button>
       </div>
     </div>

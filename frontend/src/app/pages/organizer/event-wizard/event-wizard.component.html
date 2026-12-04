@@ -296,6 +296,59 @@
             </div>
           </div>
 
+          <!-- Event Certificate Template -->
+          <div class="form-group span-full">
+            <span class="field-label">Certificate Template (Optional)</span>
+            <p class="field-hint">
+              Upload your finished certificate design (PDF, PNG, or JPG, up to 8MB). You can position Attendee Name &amp; Certificate ID in the Certificate tab afterward.
+            </p>
+
+            @if (certificateError()) {
+              <div class="builder-error" role="alert">{{ certificateError() }}</div>
+            }
+
+            <div class="image-upload-wrapper">
+              @if (certificateFileName()) {
+                <div class="image-preview-container cert-preview-container">
+                  @if (certificatePreviewUrl()) {
+                    <img [src]="certificatePreviewUrl()" alt="Certificate Template Preview" class="cover-image-preview cert-preview-image" />
+                  }
+                  <div class="image-actions-overlay cert-overlay-bar">
+                    <span class="cert-file-chip">
+                      {{ certificateFileName() }}
+                      @if (certificateMeta(); as meta) {
+                        @if (meta.width && meta.height) {
+                          · {{ meta.width }}×{{ meta.height }}
+                        }
+                      }
+                    </span>
+                    <label class="btn-change-image" for="wizard-certificate-file-input">Replace</label>
+                    <button type="button" class="btn-remove-image" (click)="removeCertificateFile()">Remove</button>
+                  </div>
+                </div>
+              } @else {
+                <label for="wizard-certificate-file-input" class="image-dropzone" tabindex="0">
+                  <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <circle cx="12" cy="8" r="6"></circle>
+                    <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"></path>
+                  </svg>
+                  <span class="dropzone-title">
+                    {{ certificateLoading() ? 'Preparing certificate preview…' : 'Upload certificate template' }}
+                  </span>
+                  <span class="dropzone-hint">PDF, PNG, or JPG/JPEG up to 8MB</span>
+                </label>
+              }
+
+              <input
+                id="wizard-certificate-file-input"
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                (change)="onCertificateSelected($event)"
+                style="display: none;"
+              />
+            </div>
+          </div>
+
           <div class="form-group co-organizer-autocomplete-group">
             <label for="wizard-co-org-input">Co-Organizers (Optional)</label>
             <p class="field-hint">Search existing users by name or enter an email to invite external collaborators.</p>
@@ -1239,6 +1292,16 @@
                 <div class="review-row">
                   <dt>Student ID</dt>
                   <dd>{{ detailsForm.controls.require_student_id.value ? 'Required' : 'Not required' }}</dd>
+                </div>
+                <div class="review-row">
+                  <dt>Certificate</dt>
+                  <dd>
+                    @if (certificateFileName()) {
+                      <span class="badge-format">{{ certificateFileName() }}</span>
+                    } @else {
+                      <span>Not uploaded (can configure later)</span>
+                    }
+                  </dd>
                 </div>
                 @if (scheduleItems().length > 0) {
                   <div class="review-row">

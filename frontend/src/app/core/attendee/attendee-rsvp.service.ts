@@ -62,7 +62,7 @@ export class AttendeeRsvpService {
         map((res) => res.data),
         tap((updated) => {
           this.rsvpState.update((current) =>
-            current.map((item) => (item.ticketCode === updated.ticketCode ? updated : item)),
+            current.filter((item) => item.ticketCode !== updated.ticketCode),
           );
         }),
       );

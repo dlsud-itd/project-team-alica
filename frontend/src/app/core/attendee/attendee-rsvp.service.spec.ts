@@ -67,7 +67,7 @@ describe('AttendeeRsvpService', () => {
     expect(service.error()).toBe('Session expired');
   });
 
-  it('should cancel an RSVP and update the stored state', () => {
+  it('should cancel an RSVP and remove it from stored state', () => {
     service.loadMyRsvps().subscribe();
     httpMock.expectOne(`${API}/mine`).flush({ success: true, data: [MOCK_RSVP] });
 
@@ -76,6 +76,6 @@ describe('AttendeeRsvpService', () => {
     expect(req.request.method).toBe('PATCH');
     req.flush({ success: true, data: { ...MOCK_RSVP, status: 'Cancelled' } });
 
-    expect(service.rsvps()[0].status).toBe('Cancelled');
+    expect(service.rsvps()).toEqual([]);
   });
 });

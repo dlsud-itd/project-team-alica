@@ -111,6 +111,22 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+    flex: 1 1 240px;
+  }
+
+  .callout-error {
+    margin-top: 4px;
+    font-weight: 600;
+    color: #b91c1c;
+  }
+
+  .callout-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-left: auto;
+    align-self: center;
   }
 
   &.status-pending {
@@ -123,6 +139,64 @@
     background: #fef2f2;
     border: 1px solid #fecaca;
     color: #991b1b;
+    flex-wrap: wrap;
+  }
+}
+
+.btn-callout-resubmit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid #0f6e56;
+  border-radius: 8px;
+  background: #0f6e56;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+
+  &:hover:not(:disabled) {
+    background: #1d9e75;
+    border-color: #1d9e75;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 3px solid rgba(15, 110, 86, 0.25);
+    outline-offset: 2px;
+  }
+}
+
+.btn-callout-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid #fca5a5;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+
+  &:hover {
+    background: #fee2e2;
+    border-color: #ef4444;
+  }
+
+  &:focus-visible {
+    outline: 3px solid rgba(185, 28, 28, 0.25);
+    outline-offset: 2px;
   }
 }
 
@@ -1225,4 +1299,41 @@ dialog.overview-dialog::backdrop {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+}
+
+.dialog-footer-split {
+  justify-content: space-between;
+}
+
+.delete-copy {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #374151;
+}
+
+.btn-danger-confirm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 1px solid #dc2626;
+  border-radius: 8px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+
+  &:hover:not(:disabled) {
+    background: #b91c1c;
+    border-color: #b91c1c;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
 }

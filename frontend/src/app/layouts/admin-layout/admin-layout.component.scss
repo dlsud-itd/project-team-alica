@@ -7,26 +7,49 @@
 
 .admin-tabs {
   display: flex;
-  gap: 0.25rem;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   width: min(1200px, 100%);
   margin: 0 auto;
   padding: 24px 24px 0;
 
   a {
-    padding: 6px 14px;
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 6px 16px;
+    border: 1px solid #cbd5d1;
     border-radius: 999px;
-    color: #5f5e5a;
+    background: #ffffff;
+    color: #1b2c26;
     font-size: 13px;
     font-weight: 600;
     text-decoration: none;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
 
     &:hover {
+      border-color: #0f6e56;
+      background: #f3fbf8;
       color: #0f6e56;
     }
 
+    &:focus-visible {
+      outline: 3px solid rgba(15, 110, 86, 0.25);
+      outline-offset: 2px;
+    }
+
     &.active {
-      color: #0f6e56;
-      background: #e1f5ee;
+      border-color: #0f6e56;
+      background: #0f6e56;
+      color: #ffffff;
+      box-shadow: 0 1px 3px rgba(15, 110, 86, 0.25);
+
+      &:hover {
+        border-color: #1d9e75;
+        background: #1d9e75;
+        color: #ffffff;
+      }
     }
   }
 }

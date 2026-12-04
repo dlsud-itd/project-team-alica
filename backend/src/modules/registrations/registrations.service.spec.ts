@@ -11,9 +11,11 @@ import { RegistrationsService } from './registrations.service.js';
 import { TICKET_CODE_PATTERN } from '../../common/ticket-code.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { UserSummaryDto } from '../auth/auth.service.js';
+import { MailService } from '../mail/mail.service.js';
 
 describe('RegistrationsService', () => {
   let service: RegistrationsService;
+  let mailService: { sendTicketConfirmation: ReturnType<typeof vi.fn> };
   let prisma: {
     event: { findUnique: ReturnType<typeof vi.fn>; findFirst: ReturnType<typeof vi.fn> };
     ticket: {
@@ -57,6 +59,9 @@ describe('RegistrationsService', () => {
       eventStaff: { findFirst: vi.fn().mockResolvedValue(null) },
       checkpointStaff: { findFirst: vi.fn().mockResolvedValue(null) },
     };
+    mailService = {
+      sendTicketConfirmation: vi.fn().mockResolvedValue({ success: true }),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -64,6 +69,10 @@ describe('RegistrationsService', () => {
         {
           provide: PrismaService,
           useValue: prisma,
+        },
+        {
+          provide: MailService,
+          useValue: mailService,
         },
       ],
     }).compile();
@@ -94,9 +103,12 @@ describe('RegistrationsService', () => {
     );
   });
 
-  it('should successfully create ticket if within capacity', async () => {
+  it('should successfully create ticket if within capacity and email confirmation with QR payload', async () => {
     prisma.event.findUnique.mockResolvedValue({
       id: 'evt-1',
+      title: 'Tech Summit',
+      venueName: 'Grand Hall',
+      startDate: new Date('2026-11-15T09:00:00Z'),
       isActive: true,
       deletedAt: null,
       approvalStatus: 'APPROVED',
@@ -122,6 +134,49 @@ describe('RegistrationsService', () => {
 
     expect(res.ticketCode).toBe('CHK-2026-1234A');
     expect(res.attendeeName).toBe('Jane Doe');
+    expect(mailService.sendTicketConfirmation).toHaveBeenCalledWith(
+      'jane@example.com',
+      expect.objectContaining({
+        attendeeName: 'Jane Doe',
+        eventTitle: 'Tech Summit',
+        ticketCode: 'CHK-2026-1234A',
+        qrPayload: 'CHK-2026-1234A',
+        venueName: 'Grand Hall',
+      }),
+    );
+  });
+
+  it('should still create ticket if confirmation email delivery fails', async () => {
+    prisma.event.findUnique.mockResolvedValue({
+      id: 'evt-1',
+      title: 'Tech Summit',
+      venueName: 'Grand Hall',
+      startDate: new Date('2026-11-15T09:00:00Z'),
+      isActive: true,
+      deletedAt: null,
+      approvalStatus: 'APPROVED',
+      capacity: 50,
+    });
+    prisma.ticket.findUnique.mockResolvedValue(null);
+    prisma.ticket.count.mockResolvedValue(20);
+    prisma.ticket.create.mockResolvedValue({
+      ticketCode: 'CHK-2026-5678B',
+      qrPayload: 'CHK-2026-5678B',
+      firstName: 'Jane',
+      lastName: 'Doe',
+      eventId: 'evt-1',
+      status: 'REGISTERED',
+    });
+    mailService.sendTicketConfirmation.mockRejectedValueOnce(new Error('SMTP down'));
+
+    const res = await service.create({
+      eventId: 'evt-1',
+      fullName: 'Jane Doe',
+      email: 'jane@example.com',
+      studentId: '2023-0001',
+    });
+
+    expect(res.ticketCode).toBe('CHK-2026-5678B');
   });
 
   it('should generate a short ticket code and use it as the QR payload', async () => {
@@ -326,6 +381,49 @@ describe('RegistrationsService', () => {
     );
   });
 
+  it('should allow re-registration when previous ticket was cancelled', async () => {
+    prisma.event.findUnique.mockResolvedValue({
+      id: 'evt-1',
+      isActive: true,
+      deletedAt: null,
+      approvalStatus: 'APPROVED',
+      archivedAt: null,
+      capacity: 50,
+    });
+    prisma.ticket.findUnique.mockResolvedValue({
+      id: 'tkt-cancelled',
+      status: TicketStatus.CANCELLED,
+      userId: 'usr-1',
+    });
+    prisma.ticket.count.mockResolvedValue(10);
+    prisma.ticket.update.mockResolvedValue({
+      id: 'tkt-cancelled',
+      ticketCode: 'CHK-2026-9999Z',
+      qrPayload: 'CHK-2026-9999Z',
+      eventId: 'evt-1',
+      status: TicketStatus.REGISTERED,
+    });
+
+    const res = await service.create({
+      eventId: 'evt-1',
+      fullName: 'Jane Doe',
+      email: 'jane@example.com',
+      studentId: '2023-0001',
+      userId: 'usr-1',
+    });
+
+    expect(res.status).toBe(TicketStatus.REGISTERED);
+    expect(prisma.ticket.update).toHaveBeenCalledWith({
+      where: { id: 'tkt-cancelled' },
+      data: expect.objectContaining({
+        status: TicketStatus.REGISTERED,
+        firstName: 'Jane',
+        lastName: 'Doe',
+        firstScannedAt: null,
+      }),
+    });
+  });
+
   describe('findMine', () => {
     it('returns formatted RSVP list matching user id or email', async () => {
       prisma.ticket.findMany.mockResolvedValue([
@@ -356,6 +454,13 @@ describe('RegistrationsService', () => {
       expect(res[0].category).toBe('HACKATHON');
       expect(res[0].categoryLabel).toBe('Hackathon');
       expect(res[0].eventName).toBe('Campus Hackathon 2026');
+      expect(prisma.ticket.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: { not: TicketStatus.CANCELLED },
+          }),
+        }),
+      );
     });
   });
 
@@ -420,6 +525,21 @@ describe('RegistrationsService', () => {
         email: 'user@example.com',
         status: TicketStatus.CANCELLED,
         event: { id: 'evt-1' },
+      });
+
+      await expect(
+        service.cancelRsvp(mockUser, 'CHK-2026-1111A'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects cancellation if the event has been archived', async () => {
+      prisma.ticket.findUnique.mockResolvedValue({
+        id: 'tkt-1',
+        ticketCode: 'CHK-2026-1111A',
+        userId: 'usr-1',
+        email: 'user@example.com',
+        status: TicketStatus.REGISTERED,
+        event: { id: 'evt-1', archivedAt: new Date('2026-11-01T00:00:00Z') },
       });
 
       await expect(

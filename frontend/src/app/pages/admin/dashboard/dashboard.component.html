@@ -8,7 +8,7 @@
       </div>
       <div class="header-actions">
         <span class="today">{{ now | date: 'EEEE, MMMM d, y' }}</span>
-        <a class="button button-secondary button-create" routerLink="/events">View public events</a>
+        <a class="button button-primary button-create" routerLink="/events">View public events</a>
       </div>
     </header>
 
@@ -290,22 +290,24 @@
 
       <div class="edit-dialog-actions">
         <button class="button button-secondary" type="button" (click)="closeReview()">Cancel</button>
-        <button
-          class="button button-secondary"
-          type="button"
-          [disabled]="archiving() || submittingDecision() !== null"
-          (click)="toggleArchive()"
-        >
-          {{
-            archiving()
-              ? event.is_archived
-                ? 'Unarchiving…'
-                : 'Archiving…'
-              : event.is_archived
-                ? 'Unarchive'
-                : 'Archive'
-          }}
-        </button>
+        @if (event.approval_status !== 'Rejected' || event.is_archived) {
+          <button
+            class="button button-secondary"
+            type="button"
+            [disabled]="archiving() || submittingDecision() !== null"
+            (click)="toggleArchive()"
+          >
+            {{
+              archiving()
+                ? event.is_archived
+                  ? 'Unarchiving…'
+                  : 'Archiving…'
+                : event.is_archived
+                  ? 'Unarchive'
+                  : 'Archive'
+            }}
+          </button>
+        }
         <button
           class="button button-danger"
           type="button"

@@ -215,4 +215,13 @@ describe('EventSettingsComponent', () => {
     expect(mockOrganizerEvents.deleteEvent).toHaveBeenCalledWith('evt-settings-1');
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/hub']);
   });
+
+  it('hides the archive section when the event is rejected and not archived', () => {
+    mockOrganizerEvents.events = () => [{ ...MOCK_EVENT, approval_status: 'Rejected', is_archived: false }];
+    fixture = TestBed.createComponent(EventSettingsComponent);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('#archive-heading')).toBeNull();
+    expect(compiled.querySelector('#danger-heading')).not.toBeNull();
+  });
 });

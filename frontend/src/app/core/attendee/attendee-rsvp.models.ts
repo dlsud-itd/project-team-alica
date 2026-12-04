@@ -19,4 +19,5 @@ export interface AttendeeRsvp {
   categoryLabel: string;
   tags?: string[];
   description: string;
+  archivedAt?: string | null;
 }

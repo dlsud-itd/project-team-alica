@@ -44,3 +44,6 @@ backend/coverage/
 skills-lock.json
 
 
+
+# Local DB backups (real user data)
+backend/prisma/backups/

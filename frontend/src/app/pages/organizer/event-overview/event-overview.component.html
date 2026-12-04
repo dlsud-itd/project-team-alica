@@ -68,7 +68,29 @@
         </svg>
         <div class="callout-copy">
           <strong>Rejected by admin</strong>
-          <span>Saving any update below will resubmit this event for review.</span>
+          <span>Update any details below (saving auto-resubmits), or resubmit or delete this event directly.</span>
+          @if (resubmitError()) {
+            <span class="callout-error">{{ resubmitError() }}</span>
+          }
+        </div>
+        <div class="callout-actions">
+          <button
+            type="button"
+            class="btn-callout-resubmit"
+            [disabled]="resubmitting()"
+            (click)="resubmitEvent()"
+          >
+            {{ resubmitting() ? 'Resubmitting…' : 'Resubmit for review' }}
+          </button>
+          @if (canDeleteEvent()) {
+            <button
+              type="button"
+              class="btn-callout-delete"
+              (click)="openDeleteDialog()"
+            >
+              Delete event
+            </button>
+          }
         </div>
       </div>
     }
@@ -956,5 +978,51 @@
         </button>
       </footer>
     </form>
+  </div>
+</dialog>
+
+<!-- Delete Event Confirmation Dialog -->
+<dialog
+  #deleteDialog
+  class="overview-dialog"
+  closedby="any"
+  aria-labelledby="overview-delete-title"
+  (close)="onDeleteDialogClosed()"
+  (pointerdown)="onDialogPointerDown($event, deleteDialog)"
+  (pointerup)="onDialogPointerUp($event, deleteDialog)"
+>
+  <div class="dialog-surface">
+    <header class="dialog-header">
+      <div>
+        <h2 id="overview-delete-title" class="dialog-title">Delete Event</h2>
+        <p class="dialog-subtitle">Remove "{{ event()?.name }}" from your workspace?</p>
+      </div>
+      <button type="button" class="dialog-close" (click)="closeDeleteDialog()" aria-label="Close dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </header>
+
+    <div class="dialog-body">
+      <p class="delete-copy">
+        This event will be hidden from attendees and organizers. Any existing tickets and scan history are preserved.
+      </p>
+      @if (deleteError()) {
+        <div class="section-alert alert-error" role="alert">
+          <span>{{ deleteError() }}</span>
+        </div>
+      }
+    </div>
+
+    <footer class="dialog-footer dialog-footer-split">
+      <button type="button" class="btn-danger-confirm" (click)="confirmDelete()" [disabled]="isDeleting()">
+        {{ isDeleting() ? 'Deleting…' : 'Delete Event' }}
+      </button>
+      <button type="button" class="btn-secondary" (click)="closeDeleteDialog()" [disabled]="isDeleting()" autofocus>
+        Keep Event
+      </button>
+    </footer>
   </div>
 </dialog>

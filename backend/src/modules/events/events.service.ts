@@ -2189,12 +2189,46 @@ export class EventsService {
     return this.toAdminEvent(updated, updated._count.tickets);
   }
 
+  async resubmit(
+    user: UserSummaryDto,
+    eventId: string,
+  ): Promise<OrganizerEventDto> {
+    const event = await this.findManageableEvent(user, eventId);
+    if (event.approvalStatus !== EventApprovalStatus.REJECTED) {
+      throw new BadRequestException(
+        'Only rejected events can be resubmitted for review',
+      );
+    }
+
+    const updated = await this.prisma.event.update({
+      where: { id: eventId },
+      data: {
+        approvalStatus: EventApprovalStatus.PENDING,
+        reviewedAt: null,
+        reviewedBy: { disconnect: true },
+      },
+      include: ORGANIZER_EVENT_INCLUDE,
+    });
+
+    const registrationsCount = await this.prisma.ticket.count({
+      where: { eventId, ...ACTIVE_TICKET_FILTER },
+    });
+
+    this.logger.log(`Event '${eventId}' resubmitted for review by ${user.id}`);
+    return this.toOrganizerEvent(updated, registrationsCount);
+  }
+
   async setArchived(
     user: UserSummaryDto,
     eventId: string,
     archived: boolean,
   ): Promise<OrganizerEventDto> {
-    await this.findManageableEvent(user, eventId);
+    const event = await this.findManageableEvent(user, eventId);
+    if (archived && event.approvalStatus === EventApprovalStatus.REJECTED) {
+      throw new BadRequestException(
+        'Rejected events cannot be archived. Resubmit or delete the event instead.',
+      );
+    }
 
     const updated = await this.prisma.event.update({
       where: { id: eventId },

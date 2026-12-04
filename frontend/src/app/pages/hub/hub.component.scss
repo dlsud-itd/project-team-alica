@@ -402,6 +402,49 @@
   }
 }
 
+.btn-resubmit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #ffffff;
+  background: var(--color-forest-green, #0f6e56);
+  border: 1px solid var(--color-forest-green, #0f6e56);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+
+  &:hover:not(:disabled) {
+    background: var(--color-emerald-accent, #1d9e75);
+    border-color: var(--color-emerald-accent, #1d9e75);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 3px solid rgba(15, 110, 86, 0.25);
+    outline-offset: 2px;
+  }
+}
+
+.card-inline-error {
+  margin: -6px 0 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 12px;
+  font-weight: 500;
+}
+
 @container (max-width: 295px) {
   .card-actions {
     gap: 8px;

@@ -209,6 +209,23 @@ describe('OrganizerEventsService', () => {
     expect(service.registrants()).toEqual([]);
   });
 
+  it('should resubmit a rejected event and update local state', () => {
+    service.loadEvents().subscribe();
+    httpMock.expectOne(`${API}/mine`).flush({
+      success: true,
+      data: [{ ...EVENT, approval_status: 'Rejected' }],
+    });
+
+    service.resubmitEvent('evt-1').subscribe((res) => {
+      expect(res.approval_status).toBe('Pending');
+    });
+    const req = httpMock.expectOne(`${API}/evt-1/resubmit`);
+    expect(req.request.method).toBe('PATCH');
+    req.flush({ success: true, data: { ...EVENT, approval_status: 'Pending' } });
+
+    expect(service.events()[0].approval_status).toBe('Pending');
+  });
+
   it('should load live overview, checkpoints, record scan, and export csv', () => {
     service.loadLiveOverview('evt-1').subscribe((res) => {
       expect(res.name).toBe('Tech Summit');

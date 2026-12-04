@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -74,6 +74,8 @@ describe('EventOverviewComponent', () => {
   let userSignal: ReturnType<typeof signal<any>>;
   let eventsSignal: ReturnType<typeof signal<OrganizerEvent[]>>;
   let updateEventMock: ReturnType<typeof vi.fn>;
+  let resubmitEventMock: ReturnType<typeof vi.fn>;
+  let deleteEventMock: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     userSignal = signal({ id: 'usr-org', email: 'o@alica.ph', fullName: 'Org Lead', role: 'USER' });
@@ -83,6 +85,12 @@ describe('EventOverviewComponent', () => {
       eventsSignal.set([updated]);
       return of(updated);
     });
+    resubmitEventMock = vi.fn(() => {
+      const updated = { ...eventsSignal()[0], approval_status: 'Pending' as const };
+      eventsSignal.set([updated]);
+      return of(updated);
+    });
+    deleteEventMock = vi.fn(() => of(undefined));
 
     await TestBed.configureTestingModule({
       imports: [EventOverviewComponent],
@@ -106,6 +114,8 @@ describe('EventOverviewComponent', () => {
             loading: () => false,
             loadEvents: () => of(eventsSignal()),
             updateEvent: updateEventMock,
+            resubmitEvent: resubmitEventMock,
+            deleteEvent: deleteEventMock,
           },
         },
         {
@@ -337,5 +347,24 @@ describe('EventOverviewComponent', () => {
     component.saveSpeakerItem();
     expect(component.speakerModalOpen()).toBe(true);
     expect(component.speakerError()).toBe('Server unavailable');
+  });
+
+  it('allows resubmitting and deleting a rejected event from the overview callout', () => {
+    eventsSignal.set([{ ...MOCK_EVENT, approval_status: 'Rejected' }]);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('.btn-callout-resubmit')).not.toBeNull();
+    expect(compiled.querySelector('.btn-callout-delete')).not.toBeNull();
+
+    (compiled.querySelector('.btn-callout-resubmit') as HTMLButtonElement).click();
+    expect(resubmitEventMock).toHaveBeenCalledWith('evt-1');
+    expect(eventsSignal()[0].approval_status).toBe('Pending');
+
+    const navSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    eventsSignal.set([{ ...MOCK_EVENT, approval_status: 'Rejected' }]);
+    fixture.detectChanges();
+    component.confirmDelete();
+    expect(deleteEventMock).toHaveBeenCalledWith('evt-1');
+    expect(navSpy).toHaveBeenCalledWith(['/hub']);
   });
 });

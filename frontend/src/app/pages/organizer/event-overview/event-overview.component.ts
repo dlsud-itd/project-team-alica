@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { OrganizerEventsService } from '../../../core/organizer/organizer-events.service';
@@ -90,12 +90,14 @@ function resolveDefaultBanner(category: string): string {
 })
 export class EventOverviewComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   readonly auth = inject(AuthService);
   readonly organizerEvents = inject(OrganizerEventsService);
   private readonly stationsApi = inject(SubBoothApi);
 
   @ViewChild('scheduleDialog') private scheduleDialogRef?: ElementRef<HTMLDialogElement>;
   @ViewChild('speakerDialog') private speakerDialogRef?: ElementRef<HTMLDialogElement>;
+  @ViewChild('deleteDialog') private deleteDialogRef?: ElementRef<HTMLDialogElement>;
 
   private routeSub?: Subscription;
   private pressedOutsideDialog: HTMLDialogElement | null = null;
@@ -119,6 +121,70 @@ export class EventOverviewComponent implements OnInit, OnDestroy {
     const ev = this.event();
     return !!ev && (ev.organizer_id === user.id || !!ev.organizers?.some((o) => o.userId === user.id));
   });
+
+  readonly canDeleteEvent = computed(() => {
+    const user = this.auth.user();
+    const ev = this.event();
+    if (!user || !ev) return false;
+    return user.role === 'ADMIN' || ev.organizer_id === user.id;
+  });
+
+  readonly resubmitting = signal(false);
+  readonly resubmitError = signal('');
+  readonly isDeleting = signal(false);
+  readonly deleteError = signal('');
+
+  resubmitEvent(): void {
+    const ev = this.event();
+    if (!ev || this.resubmitting()) return;
+    this.resubmitting.set(true);
+    this.resubmitError.set('');
+    this.organizerEvents.resubmitEvent(ev.id).subscribe({
+      next: () => this.resubmitting.set(false),
+      error: (err: { error?: { message?: string } }) => {
+        this.resubmitting.set(false);
+        this.resubmitError.set(
+          err.error?.message || 'Could not resubmit event. Please try again.',
+        );
+      },
+    });
+  }
+
+  openDeleteDialog(): void {
+    this.deleteError.set('');
+    this.openNativeDialog(this.deleteDialogRef);
+  }
+
+  closeDeleteDialog(): void {
+    if (this.isDeleting()) return;
+    this.deleteError.set('');
+    this.closeNativeDialog(this.deleteDialogRef);
+  }
+
+  onDeleteDialogClosed(): void {
+    this.isDeleting.set(false);
+    this.deleteError.set('');
+  }
+
+  confirmDelete(): void {
+    const ev = this.event();
+    if (!ev || this.isDeleting()) return;
+    this.isDeleting.set(true);
+    this.deleteError.set('');
+    this.organizerEvents.deleteEvent(ev.id).subscribe({
+      next: () => {
+        this.isDeleting.set(false);
+        this.closeNativeDialog(this.deleteDialogRef);
+        this.router.navigate(['/hub']);
+      },
+      error: (err: { error?: { message?: string } }) => {
+        this.isDeleting.set(false);
+        this.deleteError.set(
+          err.error?.message || 'Could not delete the event. Please try again.',
+        );
+      },
+    });
+  }
 
   // Display metadata matching the public EventDetailsComponent
   readonly categoryLabel = computed(() => {
@@ -912,6 +978,8 @@ export class EventOverviewComponent implements OnInit, OnDestroy {
         this.closeScheduleModal();
       } else if (dialog === this.speakerDialogRef?.nativeElement) {
         this.closeSpeakerModal();
+      } else if (dialog === this.deleteDialogRef?.nativeElement) {
+        this.closeDeleteDialog();
       }
       return;
     }

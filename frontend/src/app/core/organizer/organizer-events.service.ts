@@ -202,6 +202,18 @@ export class OrganizerEventsService {
     );
   }
 
+  /** Resubmits a rejected event for admin approval. */
+  resubmitEvent(eventId: UUID): Observable<OrganizerEvent> {
+    return this.http.patch<ApiResponse<OrganizerEvent>>(`${this.api}/${eventId}/resubmit`, {}).pipe(
+      map((res) => res.data),
+      tap((updated) =>
+        this.eventState.update((events) =>
+          events.map((event) => (event.id === eventId ? updated : event)),
+        ),
+      ),
+    );
+  }
+
    /** Soft-deletes the event on the server, then removes it from the local lists. */
   deleteEvent(eventId: UUID): Observable<void> {
     return this.http.delete<ApiResponse<unknown>>(`${this.api}/${eventId}`).pipe(

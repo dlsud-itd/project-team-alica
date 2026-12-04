@@ -123,6 +123,19 @@ export class EventsController {
     };
   }
 
+  @Patch(':eventId/resubmit')
+  @UseGuards(JwtAuthGuard)
+  async resubmitEvent(
+    @CurrentUser() user: UserSummaryDto,
+    @Param('eventId') eventId: string,
+  ): Promise<{ success: boolean; data: OrganizerEventDto }> {
+    const data = await this.eventsService.resubmit(user, eventId);
+    return {
+      success: true,
+      data,
+    };
+  }
+
   @Patch(':eventId/archive')
   @UseGuards(JwtAuthGuard)
   async archiveEvent(

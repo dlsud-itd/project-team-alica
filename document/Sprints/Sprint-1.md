@@ -1,7 +1,7 @@
 <!-- Generated automatically from GitHub Discussion #20 -->
 <!-- Source URL: https://github.com/dlsud-itd/project-team-alica/discussions/20 -->
 
-# Sprint Ceremony Document: Sprint
+# Sprint Ceremony Document: Sprint 1
 
 > **Project:** Checkpoint (Team ALICA)  
 > **Author:** @Ramos-Lenard  

@@ -152,7 +152,6 @@ describe('HubComponent', () => {
       description: '',
       allow_walk_ins: false,
       approval_status: 'Pending',
-      review_notes: null,
       reviewed_at: null,
       submitted_at: '2026-11-14T00:00:00Z',
       is_private: false,
@@ -170,16 +169,14 @@ describe('HubComponent', () => {
       expect(note?.textContent).toContain('Waiting for admin review');
     });
 
-    it('shows the admin rejection reason', () => {
+    it('shows the admin rejection status', () => {
       const note = renderOrganizing({
         ...baseEvent,
         approval_status: 'Rejected',
-        review_notes: 'Venue is unavailable on that date.',
         reviewed_at: '2026-11-14T08:00:00Z',
       });
       expect(note?.getAttribute('data-status')).toBe('Rejected');
       expect(note?.textContent).toContain('Rejected by admin');
-      expect(note?.textContent).toContain('Venue is unavailable on that date.');
     });
 
     it('shows nothing for an approved event without notes', () => {

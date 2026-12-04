@@ -81,6 +81,7 @@ export interface EventDetail {
   scheduleDateLabel: string;
   startDateIso?: string;
   endDateIso?: string;
+  archivedAt?: string | null;
   schedule: EventScheduleItem[];
   speakers: EventSpeaker[];
   bannerImageUrl: string;
@@ -313,6 +314,14 @@ export class EventDetailsComponent implements OnInit {
   readonly activeTicketCode = computed(
     () => this.userProgress()?.ticketCode || this.rsvpSuccess()?.ticketCode || null,
   );
+
+  readonly isArchivedEvent = computed(() => {
+    const ev = this.event();
+    if (!ev) return false;
+    if (ev.archivedAt) return true;
+    const end = ev.endDateIso ? new Date(ev.endDateIso).getTime() : NaN;
+    return !isNaN(end) && end < Date.now();
+  });
 
   readonly isCancelRsvpOpen = signal(false);
   readonly isCancellingRsvp = signal(false);

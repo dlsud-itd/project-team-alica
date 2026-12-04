@@ -37,9 +37,9 @@
     </p>
 
     <div class="actions">
-      <a routerLink="/profile" fragment="certificates" class="btn-primary" (click)="dismissed.emit()">
+      <button type="button" class="btn-primary" (click)="viewCertificate.emit()">
         View my certificate
-      </a>
+      </button>
       <button type="button" class="btn-secondary" (click)="dismissed.emit()">Keep exploring</button>
     </div>
   </div>

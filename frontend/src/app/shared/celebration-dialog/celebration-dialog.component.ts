@@ -1,17 +1,16 @@
 import { Component, HostListener, input, output } from '@angular/core';
-import { RouterLink } from '@angular/router';
 
 /** Trophy + confetti dialog shown when an attendee's certificate is ready. */
 @Component({
   selector: 'app-celebration-dialog',
   standalone: true,
-  imports: [RouterLink],
   templateUrl: './celebration-dialog.component.html',
   styleUrl: './celebration-dialog.component.scss',
 })
 export class CelebrationDialogComponent {
   readonly eventName = input.required<string>();
   readonly dismissed = output<void>();
+  readonly viewCertificate = output<void>();
 
   readonly confettiPieces = Array.from({ length: 30 }, (_, i) => ({
     left: (i * 37) % 100,

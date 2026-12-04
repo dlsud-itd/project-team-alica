@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import {
   FormControl,
   FormGroup,
@@ -20,6 +20,7 @@ export class Login implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly auth = inject(AuthService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   loginForm = new FormGroup({
     email: new FormControl('', {
@@ -98,12 +99,14 @@ export class Login implements OnInit {
 
         if (user.mustChangePassword) {
           this.isLoading = false;
+          this.cdr.markForCheck();
           this.router.navigate(['/change-password']);
           return;
         }
 
         this.successMessage = 'Authentication successful! Redirecting...';
         this.isLoading = false;
+        this.cdr.markForCheck();
         this.router.navigate([this.auth.homeUrl()]);
       },
       error: (err) => {
@@ -116,6 +119,7 @@ export class Login implements OnInit {
         if (!isNetworkFailure) {
           this.loginForm.patchValue({ password: '' });
         }
+        this.cdr.markForCheck();
       },
     });
   }
@@ -172,12 +176,14 @@ export class Login implements OnInit {
         this.forgotResetToken = result.resetToken;
         this.forgotStep = 'reset';
         this.forgotInfo = `If an account exists for ${email}, a 6-digit verification code has been sent. It expires in ${result.expiresInMinutes} minutes.`;
+        this.cdr.markForCheck();
       },
       error: (err) => {
         this.isForgotSubmitting = false;
         this.forgotError =
           err?.error?.message ??
           'Unable to send password reset code. Please try again.';
+        this.cdr.markForCheck();
       },
     });
   }
@@ -221,12 +227,14 @@ export class Login implements OnInit {
           this.successMessage =
             'Password reset successfully. Sign in with your new password.';
           this.loginForm.patchValue({ email, password: '' });
+          this.cdr.markForCheck();
         },
         error: (err) => {
           this.isForgotSubmitting = false;
           this.forgotError =
             err?.error?.message ??
             'Unable to reset password. Please check your code and try again.';
+          this.cdr.markForCheck();
         },
       });
   }

@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { AuthService } from '../../../core/auth/auth.service';
 import { Login } from './login.component';
@@ -285,5 +285,43 @@ describe('Login', () => {
       'jwt-token-staff',
       true,
     );
+  });
+
+  it('updates DOM from Sending... to reset step when forgotPassword completes asynchronously', async () => {
+    const response$ = new Subject<{
+      sent: boolean;
+      resetToken: string;
+      expiresInMinutes: number;
+    }>();
+    vi.spyOn(authService, 'forgotPassword').mockReturnValue(response$.asObservable());
+
+    const forgotButton = fixture.nativeElement.querySelector(
+      '.link-forgot',
+    ) as HTMLButtonElement;
+    forgotButton.click();
+    await fixture.whenStable();
+
+    component.forgotRequestForm.patchValue({ email: 'alex@example.com' });
+    const submitButton = fixture.nativeElement.querySelector(
+      '.btn-forgot-primary',
+    ) as HTMLButtonElement;
+    submitButton.click();
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.textContent).toContain('Sending...');
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    response$.next({
+      sent: true,
+      resetToken: 'async-reset-token',
+      expiresInMinutes: 15,
+    });
+    response$.complete();
+    await fixture.whenStable();
+
+    expect(component.isForgotSubmitting).toBe(false);
+    expect(component.forgotStep).toBe('reset');
+    expect(fixture.nativeElement.textContent).not.toContain('Sending...');
+    expect(fixture.nativeElement.textContent).toContain('Enter verification code');
   });
 });

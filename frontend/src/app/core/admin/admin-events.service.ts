@@ -71,4 +71,17 @@ export class AdminEventsService {
       ),
     );
   }
+
+  setArchived(eventId: UUID, archived: boolean): Observable<AdminEvent> {
+    return this.http
+      .patch<ApiResponse<AdminEvent>>(`${this.api}/${eventId}/archive`, { archived })
+      .pipe(
+        map((res) => res.data),
+        tap((updated) =>
+          this.eventState.update((events) =>
+            events.map((event) => (event.id === eventId ? { ...event, ...updated } : event)),
+          ),
+        ),
+      );
+  }
 }

@@ -380,4 +380,22 @@ describe('Events Component', () => {
     expect(component.loadError()).toBe('');
     expect(component.events()).toEqual(API_EVENTS);
   });
+
+  it('filters out ended events from localStorage cache before the API responds', () => {
+    const pastIso = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const futureIso = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    localStorage.setItem(
+      'checkpoint_events_cache',
+      JSON.stringify([
+        apiEvent({ id: 'evt-past', title: 'Ended Event', category: 'Conference', endDateIso: pastIso }),
+        apiEvent({ id: 'evt-future', title: 'Upcoming Event', category: 'Conference', endDateIso: futureIso }),
+      ]),
+    );
+    localStorage.setItem('checkpoint_events_cache_time', Date.now().toString());
+
+    component.loadEventsWithCache();
+
+    expect(component.events().map((e) => e.id)).toEqual(['evt-future']);
+    httpMock.expectOne((req) => req.url.endsWith('/events')).flush({ success: true, data: API_EVENTS });
+  });
 });

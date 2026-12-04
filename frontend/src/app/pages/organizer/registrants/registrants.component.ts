@@ -63,7 +63,6 @@ export class OrganizerRegistrants {
   readonly actionLoading = signal(false);
   readonly importLoading = signal(false);
   readonly previewLoading = signal(false);
-  readonly includeCredentials = signal(false);
   readonly importResult = signal<GuestImportResult | null>(null);
 
   // Status Filter
@@ -105,7 +104,6 @@ export class OrganizerRegistrants {
   readonly selectedStudentIdCol = signal('');
   readonly selectedContactCol = signal('');
   readonly selectedAffiliationCol = signal('');
-  readonly credentialsCopied = signal(false);
 
   constructor() {
     if (!this.organizerEvents.eventsLoaded()) {
@@ -699,7 +697,7 @@ export class OrganizerRegistrants {
     };
 
     this.organizerEvents
-      .importGuestUsers(eventId, file, this.includeCredentials(), mapping)
+      .importGuestUsers(eventId, file, false, mapping)
       .subscribe({
         next: (result) => {
           this.importLoading.set(false);
@@ -725,21 +723,6 @@ export class OrganizerRegistrants {
 
   closeSummaryModal(): void {
     this.summaryModalOpen.set(false);
-  }
-
-  copyAllCredentials(): void {
-    const creds = this.importResult()?.credentials;
-    if (!creds?.length) return;
-    const text = creds
-      .map((c) => `${c.email}: ${c.temporaryPassword}`)
-      .join('\n');
-    navigator.clipboard.writeText(text);
-    this.credentialsCopied.set(true);
-    setTimeout(() => this.credentialsCopied.set(false), 2000);
-  }
-
-  copySingleCredential(cred: { email: string; temporaryPassword: string }): void {
-    navigator.clipboard.writeText(cred.temporaryPassword);
   }
 
   private escapeCsv(value: string): string {

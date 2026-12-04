@@ -85,6 +85,12 @@ describe('GuestInvitationMailer', () => {
             cid: 'ticket-qr-CHK-TEST@checkpoint',
             contentDisposition: 'inline',
           }),
+          expect.objectContaining({
+            filename: 'ticket-CHK-TEST-qr.png',
+            content: Buffer.from('test-png'),
+            contentType: 'image/png',
+            contentDisposition: 'attachment',
+          }),
         ],
       }),
     );

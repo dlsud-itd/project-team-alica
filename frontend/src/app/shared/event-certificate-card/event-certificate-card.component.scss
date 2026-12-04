@@ -23,10 +23,16 @@
 .cert-row {
   flex-direction: row;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 12px;
 
+  > div {
+    min-width: 0;
+    flex: 1;
+  }
+
   &--error {
+    justify-content: space-between;
     background: #fef2f2;
     border-color: #fecaca;
   }

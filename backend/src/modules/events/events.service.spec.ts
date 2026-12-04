@@ -284,7 +284,7 @@ describe('EventsService', () => {
       expect(prisma.user.create).toHaveBeenCalledTimes(1);
     });
 
-    it('adds existing registered users directly to event attendees', async () => {
+    it('adds existing registered users to event attendees and sends their QR invitation email', async () => {
       const file = Buffer.from(
         [
           'First Name,Last Name,Email',
@@ -313,6 +313,8 @@ describe('EventsService', () => {
 
       expect(result.summary.created).toBe(1);
       expect(result.summary.skipped).toBe(0);
+      expect(result.summary.emailFailures).toBe(0);
+      expect(result.created[0].emailStatus).toBe('SENT');
       expect(prisma.ticket.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -323,7 +325,13 @@ describe('EventsService', () => {
         }),
       );
       expect(prisma.user.create).not.toHaveBeenCalled();
-      expect(invitationMailer.sendInvitation).not.toHaveBeenCalled();
+      expect(invitationMailer.assertConfigured).toHaveBeenCalledOnce();
+      expect(invitationMailer.sendInvitation).toHaveBeenCalledWith({
+        eventTitle: 'Tech Summit',
+        email: 'maria@example.org',
+        fullName: 'Maria Santos',
+        ticketCode: 'CHK-MARIA-1234',
+      });
     });
 
     it('skips guests when the event is at capacity', async () => {
@@ -617,12 +625,17 @@ describe('EventsService', () => {
     expect(details.speakers).toEqual([]);
   });
 
-  it('only lists approved events publicly', async () => {
+  it('only lists approved, unarchived, and non-ended events publicly', async () => {
     prisma.event.findMany.mockResolvedValue([]);
     await service.findAll();
-    expect(prisma.event.findMany.mock.calls[0][0].where.approvalStatus).toBe(
-      EventApprovalStatus.APPROVED,
-    );
+    expect(prisma.event.findMany.mock.calls[0][0].where).toMatchObject({
+      isActive: true,
+      archivedAt: null,
+      deletedAt: null,
+      approvalStatus: EventApprovalStatus.APPROVED,
+      isPrivate: false,
+      endDate: { gte: expect.any(Date) },
+    });
   });
 
   describe('cancelRegistrant and restoreRegistrant', () => {

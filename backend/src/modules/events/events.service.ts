@@ -133,6 +133,7 @@ export interface EventResponseDto {
   registeredUserIds?: string[];
   bannerImageUrl?: string | null;
   requireStudentId: boolean;
+  endDateIso?: string;
 }
 
 export interface EventScheduleItemDto {
@@ -602,11 +603,7 @@ export class EventsService {
     });
     if (
       (event.capacity === null || activeRegistrations < event.capacity) &&
-      candidates.some(
-        (guest) =>
-          !registeredEmails.has(guest.email) &&
-          !existingUserMap.has(guest.email),
-      )
+      candidates.some((guest) => !registeredEmails.has(guest.email))
     ) {
       await this.invitationMailer.assertConfigured();
     }
@@ -632,7 +629,7 @@ export class EventsService {
 
       const existingUser = existingUserMap.get(guest.email);
       if (existingUser) {
-        // User already has an account: register them as an attendee of this event without sending an invitation email.
+        // User already has an account: register them as an attendee and email their event QR ticket.
         const ticketCode = generateTicketCode();
         let ticket: { id: string; ticketCode: string };
         try {
@@ -671,13 +668,31 @@ export class EventsService {
         activeRegistrations += 1;
         registeredEmails.add(guest.email);
 
+        let emailStatus: 'SENT' | 'FAILED' = 'SENT';
+        try {
+          await this.invitationMailer.sendInvitation({
+            eventTitle: event.title,
+            email: existingUser.email,
+            fullName: existingUser.fullName,
+            ticketCode: ticket.ticketCode,
+          });
+        } catch (error) {
+          emailStatus = 'FAILED';
+          result.emailFailures.push(existingUser.email);
+          this.logger.warn(
+            `Guest invitation email failed for ${existingUser.email}: ${
+              error instanceof Error ? error.message : 'Unknown mail error'
+            }`,
+          );
+        }
+
         result.created.push({
           id: existingUser.id,
           email: existingUser.email,
           fullName: existingUser.fullName,
           ticketId: ticket.id,
           ticketCode: ticket.ticketCode,
-          emailStatus: 'SKIPPED',
+          emailStatus,
         });
         continue;
       }
@@ -1036,8 +1051,9 @@ export class EventsService {
     return { guests, skipped };
   }
 
-  /** Public listing: only active, unarchived, admin-approved events. */
+  /** Public listing: only active, unarchived, non-ended, admin-approved events. */
   async findAll(): Promise<EventResponseDto[]> {
+    const now = new Date();
     const events = await this.prisma.event.findMany({
       where: {
         isActive: true,
@@ -1045,6 +1061,7 @@ export class EventsService {
         deletedAt: null,
         approvalStatus: EventApprovalStatus.APPROVED,
         isPrivate: false,
+        endDate: { gte: now },
       },
       include: {
         organizer: {
@@ -1135,6 +1152,7 @@ export class EventsService {
         tags: ev.tags ?? [],
         bannerImageUrl: ev.bannerImageUrl ?? null,
         requireStudentId: ev.requireStudentId,
+        endDateIso: ev.endDate.toISOString(),
       };
     });
   }

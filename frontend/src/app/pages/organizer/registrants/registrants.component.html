@@ -598,18 +598,6 @@
                 </tbody>
               </table>
             </div>
-
-            <!-- Dev testing passwords toggle -->
-            <div class="dev-options">
-              <label class="checkbox-label">
-                <input
-                  type="checkbox"
-                  [checked]="includeCredentials()"
-                  (change)="includeCredentials.set(!includeCredentials())"
-                />
-                <span>Show temporary passwords after import (local dev testing only)</span>
-              </label>
-            </div>
           </div>
         }
 
@@ -649,49 +637,6 @@
                   }
                 </ul>
               </details>
-            }
-
-            <!-- Temporary Credentials Box -->
-            @if (res.credentials?.length) {
-              <div class="credentials-box">
-                <div class="credentials-header">
-                  <div>
-                    <h3>Temporary Credentials</h3>
-                    <p>Copy these now for local test accounts. They are not stored in plaintext.</p>
-                  </div>
-                  <button type="button" class="btn-copy-all" (click)="copyAllCredentials()">
-                    {{ credentialsCopied() ? 'Copied to Clipboard!' : 'Copy All' }}
-                  </button>
-                </div>
-
-                <div class="credentials-scroll-area">
-                  <table class="credentials-table">
-                    <thead>
-                      <tr>
-                        <th>EMAIL</th>
-                        <th>TEMPORARY PASSWORD</th>
-                        <th class="text-right">ACTION</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (c of res.credentials; track c.email) {
-                        <tr>
-                          <td>{{ c.email }}</td>
-                          <td><code>{{ c.temporaryPassword }}</code></td>
-                          <td class="text-right">
-                            <button type="button" class="btn-table-action" (click)="copySingleCredential(c)" title="Copy password">
-                              <svg class="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                              </svg>
-                            </button>
-                          </td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-              </div>
             }
           </div>
         }

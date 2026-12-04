@@ -93,6 +93,12 @@ export class GuestInvitationMailer {
           cid: qrCodeCid,
           contentDisposition: 'inline',
         },
+        {
+          filename: `ticket-${message.ticketCode}-qr.png`,
+          content: qrCode,
+          contentType: 'image/png',
+          contentDisposition: 'attachment',
+        },
       ],
     });
   }

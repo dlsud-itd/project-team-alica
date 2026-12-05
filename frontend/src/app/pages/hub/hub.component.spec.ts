@@ -392,4 +392,128 @@ describe('HubComponent', () => {
     component.organizingVisibility.set('PRIVATE');
     expect(component.filteredUpcomingOrganized().map((e) => e.id)).toEqual(['org-2']);
   });
+
+  it('sorts, paginates, and separates archived staffing events', () => {
+    const stations = Array.from({ length: 7 }, (_, i) => ({
+      id: `chk-${i + 1}`,
+      name: `Station ${i + 1}`,
+      location: `Hall ${i + 1}`,
+      type: 'BOOTH' as const,
+      allowMultipleScans: false,
+      requireMainEntry: false,
+      eventId: `evt-staff-${i + 1}`,
+      eventName: `Event ${String.fromCharCode(71 - i)}`, // G, F, E, D, C, B, A
+      eventStartsAt: `2027-07-0${i + 1}T09:00:00Z`,
+      eventEndsAt: `2027-07-0${i + 1}T17:00:00Z`,
+      eventArchivedAt: null as string | null,
+    }));
+
+    // Add an archived event and an extra station on Event G
+    stations.push(
+      {
+        id: 'chk-extra',
+        name: 'Extra Booth',
+        location: 'Hall 1',
+        type: 'BOOTH' as const,
+        allowMultipleScans: false,
+        requireMainEntry: false,
+        eventId: 'evt-staff-1',
+        eventName: 'Event G',
+        eventStartsAt: '2027-07-01T09:00:00Z',
+        eventEndsAt: '2027-07-01T17:00:00Z',
+        eventArchivedAt: null,
+      },
+      {
+        id: 'chk-arch',
+        name: 'Old Booth',
+        location: 'Old Hall',
+        type: 'BOOTH' as const,
+        allowMultipleScans: false,
+        requireMainEntry: false,
+        eventId: 'evt-staff-archived',
+        eventName: 'Archived Expo',
+        eventStartsAt: '2025-01-01T09:00:00Z',
+        eventEndsAt: '2025-01-01T17:00:00Z',
+        eventArchivedAt: '2025-01-02T00:00:00Z',
+      },
+    );
+
+    component.assignedCheckpoints.set(stations);
+
+    // 7 active events, 1 archived
+    expect(component.upcomingStaffing().length).toBe(7);
+    expect(component.pastStaffing().map((e) => e.eventId)).toEqual(['evt-staff-archived']);
+
+    // Pagination (pageSize = 6)
+    expect(component.staffingTotalPages()).toBe(2);
+    expect(component.paginatedStaffingEvents().length).toBe(6);
+    component.nextStaffingPage();
+    expect(component.staffingPage()).toBe(2);
+    expect(component.paginatedStaffingEvents().length).toBe(1);
+
+    // Sorting resets to page 1
+    component.setStaffingSort('name-asc');
+    expect(component.staffingPage()).toBe(1);
+    expect(component.paginatedStaffingEvents()[0].eventName).toBe('Event A');
+
+    component.setStaffingSort('stations-desc');
+    expect(component.paginatedStaffingEvents()[0].eventId).toBe('evt-staff-1');
+  });
+
+  it('paginates attending and organizing lists and resets page on filter change', () => {
+    const rsvpState = (rsvpService as unknown as { rsvpState: { set(v: unknown[]): void } }).rsvpState;
+    rsvpState.set(
+      Array.from({ length: 7 }, (_, i) => ({
+        ticketId: `t-${i + 1}`,
+        ticketCode: `CHK-${i + 1}`,
+        qrPayload: `CHK-${i + 1}`,
+        ticketType: 'STUDENT',
+        status: 'Registered',
+        registeredAt: '2026-10-01T00:00:00Z',
+        firstScannedAt: null,
+        eventId: `e-${i + 1}`,
+        eventName: `Event ${i + 1}`,
+        eventSlug: `event-${i + 1}`,
+        venue: 'Hall',
+        startsAt: `2027-08-0${i + 1}T09:00:00Z`,
+        endsAt: `2027-08-0${i + 1}T17:00:00Z`,
+        category: 'CONFERENCE',
+        categoryLabel: 'Conference',
+        description: '',
+      })),
+    );
+
+    expect(component.attendingTotalPages()).toBe(2);
+    expect(component.paginatedUpcomingRsvps().length).toBe(6);
+    component.nextAttendingPage();
+    expect(component.attendingPage()).toBe(2);
+    expect(component.paginatedUpcomingRsvps().length).toBe(1);
+    component.setAttendingSearch('Event 1');
+    expect(component.attendingPage()).toBe(1);
+
+    const orgState = (organizerService as unknown as { eventState: { set(v: unknown[]): void } }).eventState;
+    orgState.set(
+      Array.from({ length: 7 }, (_, i) => ({
+        id: `org-${i + 1}`,
+        name: `Organized ${i + 1}`,
+        description: '',
+        venue: 'Gym',
+        starts_at: `2027-09-0${i + 1}T09:00:00Z`,
+        ends_at: `2027-09-0${i + 1}T17:00:00Z`,
+        capacity: 100,
+        registrations_count: 0,
+        allow_walk_ins: false,
+        is_private: false,
+        approval_status: 'Approved',
+      })),
+    );
+
+    expect(component.organizingTotalPages()).toBe(2);
+    expect(component.paginatedUpcomingOrganized().length).toBe(6);
+    component.nextOrganizingPage();
+    expect(component.organizingPage()).toBe(2);
+    expect(component.paginatedUpcomingOrganized().length).toBe(1);
+    component.setOrganizingStatus('Pending');
+    expect(component.organizingPage()).toBe(1);
+  });
 });

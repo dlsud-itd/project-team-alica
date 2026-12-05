@@ -34,6 +34,9 @@ export interface StaffCheckpointDto {
   eventId: string;
   eventName: string;
   parentId: string | null;
+  eventStartsAt?: string | null;
+  eventEndsAt?: string | null;
+  eventArchivedAt?: string | null;
 }
 
 export interface StationDetailsDto extends StaffCheckpointDto {
@@ -121,7 +124,13 @@ type CheckpointWithEvent = {
   requiredForCertification?: boolean;
   eventId: string;
   parentId: string | null;
-  event: { title: string; organizerId?: string };
+  event: {
+    title: string;
+    organizerId?: string;
+    startDate?: Date | null;
+    endDate?: Date | null;
+    archivedAt?: Date | null;
+  };
 };
 
 export function euclideanDistance(a: number[], b: number[]): number {
@@ -163,6 +172,9 @@ export class CheckpointsService {
       eventId: c.eventId,
       eventName: c.event.title,
       parentId: c.parentId ?? null,
+      eventStartsAt: c.event.startDate ? c.event.startDate.toISOString() : null,
+      eventEndsAt: c.event.endDate ? c.event.endDate.toISOString() : null,
+      eventArchivedAt: c.event.archivedAt ? c.event.archivedAt.toISOString() : null,
     };
   }
 
@@ -311,7 +323,11 @@ export class CheckpointsService {
     if (user.role === 'ADMIN') {
       const allActive = await this.prisma.checkpoint.findMany({
         where: { isActive: true, deletedAt: null },
-        include: { event: { select: { title: true } } },
+        include: {
+          event: {
+            select: { title: true, startDate: true, endDate: true, archivedAt: true },
+          },
+        },
         orderBy: { name: 'asc' },
       });
 
@@ -376,7 +392,11 @@ export class CheckpointsService {
         deletedAt: null,
         OR: orFilters,
       },
-      include: { event: { select: { title: true } } },
+      include: {
+        event: {
+          select: { title: true, startDate: true, endDate: true, archivedAt: true },
+        },
+      },
       orderBy: { name: 'asc' },
     });
 

@@ -196,7 +196,7 @@
               class="hub-search-input"
               placeholder="Search event, venue, or ticket code..."
               [value]="attendingSearch()"
-              (input)="attendingSearch.set($any($event.target).value)"
+              (input)="setAttendingSearch($any($event.target).value)"
               aria-label="Search attending events"
             />
           </div>
@@ -205,7 +205,7 @@
             <select
               class="hub-filter-select"
               [value]="attendingCategory()"
-              (change)="attendingCategory.set($any($event.target).value)"
+              (change)="setAttendingCategory($any($event.target).value)"
               aria-label="Filter by category"
             >
               <option value="ALL">All categories</option>
@@ -217,7 +217,7 @@
             <select
               class="hub-filter-select"
               [value]="attendingStatus()"
-              (change)="attendingStatus.set($any($event.target).value)"
+              (change)="setAttendingStatus($any($event.target).value)"
               aria-label="Filter by check-in status"
             >
               <option value="ALL">All statuses</option>
@@ -235,10 +235,39 @@
 
         @if (filteredUpcomingRsvps().length > 0) {
           <div class="cards-grid">
-            @for (rsvp of filteredUpcomingRsvps(); track rsvp.ticketCode) {
+            @for (rsvp of paginatedUpcomingRsvps(); track rsvp.ticketCode) {
               <ng-container *ngTemplateOutlet="rsvpCard; context: { $implicit: rsvp, past: false }" />
             }
           </div>
+
+          @if (attendingTotalPages() > 1) {
+            <nav class="hub-pagination" aria-label="Attending pagination">
+              <span class="hub-pagination-meta">
+                Showing <strong>{{ attendingStartIndex() }}–{{ attendingEndIndex() }}</strong> of {{ filteredUpcomingRsvps().length }} events
+              </span>
+              <div class="hub-pagination-controls">
+                <button
+                  type="button"
+                  class="hub-page-btn"
+                  [disabled]="attendingPage() <= 1"
+                  (click)="prevAttendingPage()"
+                >
+                  Previous
+                </button>
+                <span class="hub-page-indicator">
+                  Page {{ attendingPage() }} of {{ attendingTotalPages() }}
+                </span>
+                <button
+                  type="button"
+                  class="hub-page-btn"
+                  [disabled]="attendingPage() >= attendingTotalPages()"
+                  (click)="nextAttendingPage()"
+                >
+                  Next
+                </button>
+              </div>
+            </nav>
+          }
         } @else if (filteredPastRsvps().length === 0) {
           <p class="no-upcoming">No matching reservations found.</p>
         } @else {
@@ -403,7 +432,7 @@
               class="hub-search-input"
               placeholder="Search organized event or venue..."
               [value]="organizingSearch()"
-              (input)="organizingSearch.set($any($event.target).value)"
+              (input)="setOrganizingSearch($any($event.target).value)"
               aria-label="Search organized events"
             />
           </div>
@@ -412,7 +441,7 @@
             <select
               class="hub-filter-select"
               [value]="organizingStatus()"
-              (change)="organizingStatus.set($any($event.target).value)"
+              (change)="setOrganizingStatus($any($event.target).value)"
               aria-label="Filter by approval status"
             >
               <option value="ALL">All statuses</option>
@@ -424,7 +453,7 @@
             <select
               class="hub-filter-select"
               [value]="organizingVisibility()"
-              (change)="organizingVisibility.set($any($event.target).value)"
+              (change)="setOrganizingVisibility($any($event.target).value)"
               aria-label="Filter by visibility"
             >
               <option value="ALL">All visibility</option>
@@ -442,10 +471,39 @@
 
         @if (filteredUpcomingOrganized().length > 0) {
           <div class="cards-grid">
-            @for (ev of filteredUpcomingOrganized(); track ev.id) {
+            @for (ev of paginatedUpcomingOrganized(); track ev.id) {
               <ng-container *ngTemplateOutlet="organizerCard; context: { $implicit: ev, past: false }" />
             }
           </div>
+
+          @if (organizingTotalPages() > 1) {
+            <nav class="hub-pagination" aria-label="Organizing pagination">
+              <span class="hub-pagination-meta">
+                Showing <strong>{{ organizingStartIndex() }}–{{ organizingEndIndex() }}</strong> of {{ filteredUpcomingOrganized().length }} events
+              </span>
+              <div class="hub-pagination-controls">
+                <button
+                  type="button"
+                  class="hub-page-btn"
+                  [disabled]="organizingPage() <= 1"
+                  (click)="prevOrganizingPage()"
+                >
+                  Previous
+                </button>
+                <span class="hub-page-indicator">
+                  Page {{ organizingPage() }} of {{ organizingTotalPages() }}
+                </span>
+                <button
+                  type="button"
+                  class="hub-page-btn"
+                  [disabled]="organizingPage() >= organizingTotalPages()"
+                  (click)="nextOrganizingPage()"
+                >
+                  Next
+                </button>
+              </div>
+            </nav>
+          }
         } @else if (filteredPastOrganized().length === 0) {
           <p class="no-upcoming">No matching organized events found.</p>
         } @else {
@@ -481,7 +539,7 @@
   }
 
   <!-- TAB 3: STAFFING -->
-  @if (activeTab() === 'staffing' && (staffingCount() > 0 || auth.hasRole('ADMIN'))) {
+  @if (activeTab() === 'staffing' && (staffingEvents().length > 0 || auth.hasRole('ADMIN'))) {
     <section class="hub-section" aria-label="Staffing stations">
       @if (staffingLoading()) {
         <div class="loading-state">
@@ -512,41 +570,150 @@
           <p>When an organizer designates you as station staff for their event, your scanner stations will appear here.</p>
         </div>
       } @else {
-        <div class="cards-grid">
-          @for (ev of staffingEvents(); track ev.eventId) {
-            <article class="hub-card staff-card">
-              <div class="card-header">
-                <span class="badge-status" data-status="ACTIVE">
-                  {{ ev.stations.length }} {{ ev.stations.length === 1 ? 'station' : 'stations' }}
-                </span>
-              </div>
-
-              <h2 class="card-title">{{ ev.eventName }}</h2>
-
-              @for (chk of ev.stations; track chk.id) {
-                <div class="meta-row">
-                  <svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
-                    <circle cx="12" cy="10" r="3"></circle>
-                  </svg>
-                  <span>{{ chk.parentId ? '↳ ' : '' }}{{ chk.name }} · {{ chk.location || 'Main Area' }}</span>
-                </div>
+        <ng-template #staffCard let-ev let-past="past">
+          <article class="hub-card staff-card" [class.is-past]="past">
+            <div class="card-header">
+              <span class="badge-status" [attr.data-status]="past ? 'Ended' : 'ACTIVE'">
+                {{ ev.stations.length }} {{ ev.stations.length === 1 ? 'station' : 'stations' }}
+              </span>
+              @if (past) {
+                <span class="badge-status" data-status="Ended">Archived</span>
               }
+            </div>
 
-              <div class="card-actions full-width-action">
-                <button type="button" class="btn-primary" (click)="launchScanner(ev.eventId)">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
-                    <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
-                    <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
-                    <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
-                  </svg>
-                  <span>Launch QR Scanner</span>
+            <h2 class="card-title">{{ ev.eventName }}</h2>
+
+            @for (chk of ev.stations; track chk.id) {
+              <div class="meta-row">
+                <svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
+                  <circle cx="12" cy="10" r="3"></circle>
+                </svg>
+                <span>{{ chk.parentId ? '↳ ' : '' }}{{ chk.name }} · {{ chk.location || 'Main Area' }}</span>
+              </div>
+            }
+
+            <div class="card-actions full-width-action">
+              <button type="button" class="btn-primary" (click)="launchScanner(ev.eventId)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+                  <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+                  <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+                  <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+                </svg>
+                <span>Launch QR Scanner</span>
+              </button>
+            </div>
+          </article>
+        </ng-template>
+
+        <div class="hub-toolbar" role="search" aria-label="Search and sort staffing assignments">
+          <div class="hub-search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+              type="search"
+              class="hub-search-input"
+              placeholder="Search event or station..."
+              [value]="staffingSearch()"
+              (input)="setStaffingSearch($any($event.target).value)"
+              aria-label="Search staffing events"
+            />
+          </div>
+
+          <div class="hub-filter-group">
+            <select
+              class="hub-filter-select"
+              [value]="staffingSort()"
+              (change)="setStaffingSort($any($event.target).value)"
+              aria-label="Sort staffing events"
+            >
+              <option value="date-asc">Soonest first</option>
+              <option value="date-desc">Latest first</option>
+              <option value="name-asc">Event name (A–Z)</option>
+              <option value="name-desc">Event name (Z–A)</option>
+              <option value="stations-desc">Most stations</option>
+            </select>
+
+            @if (staffingSearch() || staffingSort() !== 'date-asc') {
+              <button
+                type="button"
+                class="hub-filter-reset"
+                (click)="setStaffingSearch(''); setStaffingSort('date-asc')"
+              >
+                Reset
+              </button>
+            }
+          </div>
+        </div>
+
+        @if (filteredUpcomingStaffing().length > 0) {
+          <div class="cards-grid">
+            @for (ev of paginatedStaffingEvents(); track ev.eventId) {
+              <ng-container *ngTemplateOutlet="staffCard; context: { $implicit: ev, past: false }" />
+            }
+          </div>
+
+          @if (staffingTotalPages() > 1) {
+            <nav class="hub-pagination" aria-label="Staffing pagination">
+              <span class="hub-pagination-meta">
+                Showing <strong>{{ staffingStartIndex() }}–{{ staffingEndIndex() }}</strong> of {{ filteredUpcomingStaffing().length }} events
+              </span>
+              <div class="hub-pagination-controls">
+                <button
+                  type="button"
+                  class="hub-page-btn"
+                  [disabled]="staffingPage() <= 1"
+                  (click)="prevStaffingPage()"
+                >
+                  Previous
+                </button>
+                <span class="hub-page-indicator">
+                  Page {{ staffingPage() }} of {{ staffingTotalPages() }}
+                </span>
+                <button
+                  type="button"
+                  class="hub-page-btn"
+                  [disabled]="staffingPage() >= staffingTotalPages()"
+                  (click)="nextStaffingPage()"
+                >
+                  Next
                 </button>
               </div>
-            </article>
+            </nav>
           }
-        </div>
+        } @else if (pastStaffing().length === 0) {
+          <p class="no-upcoming">No matching staffing assignments found.</p>
+        } @else {
+          <p class="no-upcoming">No active staffing assignments.</p>
+        }
+
+        @if (pastStaffing().length > 0) {
+          <div class="past-section">
+            <button
+              type="button"
+              class="past-toggle"
+              [attr.aria-expanded]="showPastStaffing()"
+              (click)="togglePastStaffing()"
+            >
+              <svg class="past-chevron" [class.open]="showPastStaffing()" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+              <span>Archived events</span>
+              <span class="count-pill">{{ pastStaffing().length }}</span>
+            </button>
+
+            @if (showPastStaffing()) {
+              <div class="cards-grid past-grid">
+                @for (ev of pastStaffing(); track ev.eventId) {
+                  <ng-container *ngTemplateOutlet="staffCard; context: { $implicit: ev, past: true }" />
+                }
+              </div>
+            }
+          </div>
+        }
       }
     </section>
   }

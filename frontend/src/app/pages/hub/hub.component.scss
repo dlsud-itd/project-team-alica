@@ -187,6 +187,54 @@
   }
 }
 
+.hub-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border-light, #e2e5e9);
+}
+
+.hub-pagination-meta {
+  font-size: 0.8125rem;
+  color: var(--color-slate-dark, #5f5e5a);
+}
+
+.hub-pagination-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hub-page-btn {
+  padding: 0.45rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-light, #e2e5e9);
+  background: var(--color-white, #ffffff);
+  color: var(--color-ink, #141413);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: rgba(15, 23, 42, 0.04);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.hub-page-indicator {
+  font-size: 0.8125rem;
+  color: var(--color-slate-dark, #5f5e5a);
+  padding: 0 0.25rem;
+}
+
 .cards-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));

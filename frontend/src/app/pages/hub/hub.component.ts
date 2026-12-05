@@ -17,6 +17,16 @@ import { AuthService } from '../../core/auth/auth.service';
 import { CertificateService } from '../../core/certificates/certificate.service';
 
 export type HubTab = 'attending' | 'organizing' | 'staffing';
+export type StaffingSortOption = 'date-asc' | 'date-desc' | 'name-asc' | 'name-desc' | 'stations-desc';
+
+export interface StaffingEventGroup {
+  eventId: string;
+  eventName: string;
+  stations: StaffCheckpoint[];
+  startsAt: string | null;
+  endsAt: string | null;
+  archivedAt: string | null;
+}
 
 function toDateTimeLocalInput(isoString: string): string {
   if (!isoString) return '';
@@ -72,13 +82,17 @@ export class HubComponent implements OnInit {
   readonly showPast = signal(true);
   readonly showPastOrganized = signal(true);
 
+  readonly hubPageSize = 6;
+
   readonly attendingSearch = signal('');
   readonly attendingCategory = signal<string>('ALL');
   readonly attendingStatus = signal<'ALL' | 'Registered' | 'Checked In'>('ALL');
+  readonly attendingPage = signal(1);
 
   readonly organizingSearch = signal('');
   readonly organizingStatus = signal<'ALL' | 'Approved' | 'Pending' | 'Rejected'>('ALL');
   readonly organizingVisibility = signal<'ALL' | 'PUBLIC' | 'PRIVATE'>('ALL');
+  readonly organizingPage = signal(1);
 
   readonly attendingCategories = computed(() => {
     const unique = new Set(
@@ -107,6 +121,25 @@ export class HubComponent implements OnInit {
   readonly filteredPastRsvps = computed(() =>
     this.pastRsvps().filter((r) => this.matchesAttendingFilters(r)),
   );
+  readonly attendingTotalPages = computed(() =>
+    Math.max(Math.ceil(this.filteredUpcomingRsvps().length / this.hubPageSize), 1),
+  );
+  readonly paginatedUpcomingRsvps = computed(() => {
+    const page = Math.min(this.attendingPage(), this.attendingTotalPages());
+    const start = (page - 1) * this.hubPageSize;
+    return this.filteredUpcomingRsvps().slice(start, start + this.hubPageSize);
+  });
+  readonly attendingStartIndex = computed(() =>
+    this.filteredUpcomingRsvps().length === 0
+      ? 0
+      : (Math.min(this.attendingPage(), this.attendingTotalPages()) - 1) * this.hubPageSize + 1,
+  );
+  readonly attendingEndIndex = computed(() =>
+    Math.min(
+      Math.min(this.attendingPage(), this.attendingTotalPages()) * this.hubPageSize,
+      this.filteredUpcomingRsvps().length,
+    ),
+  );
 
   readonly upcomingOrganized = computed(() =>
     this.organizedEvents().filter((e) => !this.hasOrganizedEnded(e)),
@@ -122,6 +155,25 @@ export class HubComponent implements OnInit {
   );
   readonly filteredPastOrganized = computed(() =>
     this.pastOrganized().filter((e) => this.matchesOrganizingFilters(e)),
+  );
+  readonly organizingTotalPages = computed(() =>
+    Math.max(Math.ceil(this.filteredUpcomingOrganized().length / this.hubPageSize), 1),
+  );
+  readonly paginatedUpcomingOrganized = computed(() => {
+    const page = Math.min(this.organizingPage(), this.organizingTotalPages());
+    const start = (page - 1) * this.hubPageSize;
+    return this.filteredUpcomingOrganized().slice(start, start + this.hubPageSize);
+  });
+  readonly organizingStartIndex = computed(() =>
+    this.filteredUpcomingOrganized().length === 0
+      ? 0
+      : (Math.min(this.organizingPage(), this.organizingTotalPages()) - 1) * this.hubPageSize + 1,
+  );
+  readonly organizingEndIndex = computed(() =>
+    Math.min(
+      Math.min(this.organizingPage(), this.organizingTotalPages()) * this.hubPageSize,
+      this.filteredUpcomingOrganized().length,
+    ),
   );
 
   private matchesAttendingFilters(rsvp: AttendeeRsvp): boolean {
@@ -166,16 +218,72 @@ export class HubComponent implements OnInit {
     return matchesQuery && matchesStatus && matchesVisibility;
   }
 
+  setAttendingSearch(value: string): void {
+    this.attendingSearch.set(value);
+    this.attendingPage.set(1);
+  }
+
+  setAttendingCategory(category: string): void {
+    this.attendingCategory.set(category);
+    this.attendingPage.set(1);
+  }
+
+  setAttendingStatus(status: 'ALL' | 'Registered' | 'Checked In'): void {
+    this.attendingStatus.set(status);
+    this.attendingPage.set(1);
+  }
+
+  setAttendingPage(page: number): void {
+    this.attendingPage.set(Math.min(Math.max(page, 1), this.attendingTotalPages()));
+  }
+
+  prevAttendingPage(): void {
+    this.setAttendingPage(this.attendingPage() - 1);
+  }
+
+  nextAttendingPage(): void {
+    this.setAttendingPage(this.attendingPage() + 1);
+  }
+
+  setOrganizingSearch(value: string): void {
+    this.organizingSearch.set(value);
+    this.organizingPage.set(1);
+  }
+
+  setOrganizingStatus(status: 'ALL' | 'Approved' | 'Pending' | 'Rejected'): void {
+    this.organizingStatus.set(status);
+    this.organizingPage.set(1);
+  }
+
+  setOrganizingVisibility(visibility: 'ALL' | 'PUBLIC' | 'PRIVATE'): void {
+    this.organizingVisibility.set(visibility);
+    this.organizingPage.set(1);
+  }
+
+  setOrganizingPage(page: number): void {
+    this.organizingPage.set(Math.min(Math.max(page, 1), this.organizingTotalPages()));
+  }
+
+  prevOrganizingPage(): void {
+    this.setOrganizingPage(this.organizingPage() - 1);
+  }
+
+  nextOrganizingPage(): void {
+    this.setOrganizingPage(this.organizingPage() + 1);
+  }
+
   resetAttendingFilters(): void {
     this.attendingSearch.set('');
     this.attendingCategory.set('ALL');
     this.attendingStatus.set('ALL');
+    this.attendingPage.set(1);
   }
 
   resetOrganizingFilters(): void {
     this.organizingSearch.set('');
     this.organizingStatus.set('ALL');
     this.organizingVisibility.set('ALL');
+    this.organizingPage.set(1);
   }
 
   // Booth stamp-card progress (keyed by ticket code)
@@ -322,16 +430,146 @@ export class HubComponent implements OnInit {
   readonly attendingCount = computed(() => this.upcomingRsvps().length);
   readonly organizingCount = computed(() => this.upcomingOrganized().length);
   /** Assigned stations grouped into one entry per event, in the order the API returned them. */
-  readonly staffingEvents = computed(() => {
-    const groups = new Map<string, { eventId: string; eventName: string; stations: StaffCheckpoint[] }>();
+  readonly staffingEvents = computed<StaffingEventGroup[]>(() => {
+    const groups = new Map<string, StaffingEventGroup>();
     for (const chk of this.assignedCheckpoints()) {
-      const group = groups.get(chk.eventId) ?? { eventId: chk.eventId, eventName: chk.eventName, stations: [] };
-      group.stations.push(chk);
-      groups.set(chk.eventId, group);
+      const existing = groups.get(chk.eventId);
+      if (existing) {
+        existing.stations.push(chk);
+        if (!existing.startsAt && chk.eventStartsAt) existing.startsAt = chk.eventStartsAt;
+        if (!existing.endsAt && chk.eventEndsAt) existing.endsAt = chk.eventEndsAt;
+        if (!existing.archivedAt && chk.eventArchivedAt) existing.archivedAt = chk.eventArchivedAt;
+      } else {
+        groups.set(chk.eventId, {
+          eventId: chk.eventId,
+          eventName: chk.eventName,
+          stations: [chk],
+          startsAt: chk.eventStartsAt ?? null,
+          endsAt: chk.eventEndsAt ?? null,
+          archivedAt: chk.eventArchivedAt ?? null,
+        });
+      }
     }
     return [...groups.values()];
   });
-  readonly staffingCount = computed(() => this.staffingEvents().length);
+  readonly staffingCount = computed(() => this.upcomingStaffing().length);
+
+  readonly staffingSearch = signal('');
+  readonly staffingSort = signal<StaffingSortOption>('date-asc');
+  readonly staffingPage = signal(1);
+  readonly staffingPageSize = 6;
+  readonly showPastStaffing = signal(false);
+
+  private hasStaffingEnded(ev: StaffingEventGroup): boolean {
+    if (ev.archivedAt) return true;
+    if (!ev.endsAt) return false;
+    const end = new Date(ev.endsAt).getTime();
+    return !isNaN(end) && end < this.now();
+  }
+
+  private matchesStaffingSearch(ev: StaffingEventGroup): boolean {
+    const query = this.staffingSearch().toLowerCase().trim();
+    if (!query) return true;
+    return (
+      ev.eventName.toLowerCase().includes(query) ||
+      ev.stations.some(
+        (s) =>
+          s.name.toLowerCase().includes(query) ||
+          Boolean(s.location && s.location.toLowerCase().includes(query)),
+      )
+    );
+  }
+
+  private sortStaffingList(list: StaffingEventGroup[]): StaffingEventGroup[] {
+    const sort = this.staffingSort();
+    return [...list].sort((a, b) => {
+      switch (sort) {
+        case 'name-asc':
+          return a.eventName.localeCompare(b.eventName);
+        case 'name-desc':
+          return b.eventName.localeCompare(a.eventName);
+        case 'stations-desc':
+          return b.stations.length - a.stations.length || a.eventName.localeCompare(b.eventName);
+        case 'date-desc': {
+          const da = a.startsAt ? new Date(a.startsAt).getTime() : 0;
+          const db = b.startsAt ? new Date(b.startsAt).getTime() : 0;
+          return db - da || a.eventName.localeCompare(b.eventName);
+        }
+        case 'date-asc':
+        default: {
+          const da = a.startsAt ? new Date(a.startsAt).getTime() : Number.MAX_SAFE_INTEGER;
+          const db = b.startsAt ? new Date(b.startsAt).getTime() : Number.MAX_SAFE_INTEGER;
+          return da - db || a.eventName.localeCompare(b.eventName);
+        }
+      }
+    });
+  }
+
+  readonly upcomingStaffing = computed(() =>
+    this.staffingEvents().filter((ev) => !this.hasStaffingEnded(ev)),
+  );
+
+  readonly filteredUpcomingStaffing = computed(() =>
+    this.sortStaffingList(
+      this.upcomingStaffing().filter((ev) => this.matchesStaffingSearch(ev)),
+    ),
+  );
+
+  readonly pastStaffing = computed(() =>
+    this.sortStaffingList(
+      this.staffingEvents().filter((ev) => this.hasStaffingEnded(ev) && this.matchesStaffingSearch(ev)),
+    ),
+  );
+
+  readonly staffingTotalPages = computed(() =>
+    Math.max(Math.ceil(this.filteredUpcomingStaffing().length / this.staffingPageSize), 1),
+  );
+
+  readonly paginatedStaffingEvents = computed(() => {
+    const page = Math.min(this.staffingPage(), this.staffingTotalPages());
+    const start = (page - 1) * this.staffingPageSize;
+    return this.filteredUpcomingStaffing().slice(start, start + this.staffingPageSize);
+  });
+
+  readonly staffingStartIndex = computed(() =>
+    this.filteredUpcomingStaffing().length === 0
+      ? 0
+      : (Math.min(this.staffingPage(), this.staffingTotalPages()) - 1) * this.staffingPageSize + 1,
+  );
+
+  readonly staffingEndIndex = computed(() =>
+    Math.min(
+      Math.min(this.staffingPage(), this.staffingTotalPages()) * this.staffingPageSize,
+      this.filteredUpcomingStaffing().length,
+    ),
+  );
+
+  setStaffingSearch(value: string): void {
+    this.staffingSearch.set(value);
+    this.staffingPage.set(1);
+  }
+
+  setStaffingSort(sort: StaffingSortOption): void {
+    this.staffingSort.set(sort);
+    this.staffingPage.set(1);
+  }
+
+  setStaffingPage(page: number): void {
+    const bounded = Math.min(Math.max(page, 1), this.staffingTotalPages());
+    this.staffingPage.set(bounded);
+  }
+
+  prevStaffingPage(): void {
+    this.setStaffingPage(this.staffingPage() - 1);
+  }
+
+  nextStaffingPage(): void {
+    this.setStaffingPage(this.staffingPage() + 1);
+  }
+
+  togglePastStaffing(): void {
+    this.showPastStaffing.update((v) => !v);
+  }
 
   // Create Event Form
   readonly eventForm = new FormGroup({

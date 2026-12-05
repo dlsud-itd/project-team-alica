@@ -17,6 +17,9 @@ export interface StaffCheckpoint {
   cooldownSeconds?: number;
   eventId: string;
   eventName: string;
+  eventStartsAt?: string | null;
+  eventEndsAt?: string | null;
+  eventArchivedAt?: string | null;
 }
 
 export interface StationDetails extends StaffCheckpoint {

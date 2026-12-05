@@ -2,10 +2,6 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
-
 function runGraphQL(query, variables = {}, retries = 4) {
   const payload = JSON.stringify({ query, variables });
   for (let attempt = 1; attempt <= retries; attempt++) {
@@ -25,26 +21,125 @@ function runGraphQL(query, variables = {}, retries = 4) {
     if (attempt === retries) {
       throw new Error(`GraphQL failed after ${retries} attempts: ${errText}`);
     }
-    // Exponential backoff
     const waitTime = attempt * 2000;
     const end = Date.now() + waitTime;
     while (Date.now() < end) {}
   }
 }
 
-const PROJECT_ID = 'PVT_kwDOE3qugs4BnB-n';
+const DEFAULT_PROJECT_ID = 'PVT_kwDOE7Uvos4BnDtX';
+
+function getProjectId() {
+  const idx = process.argv.indexOf('--project-id');
+  if (idx !== -1 && process.argv[idx + 1]) {
+    return process.argv[idx + 1];
+  }
+  return process.env.GITHUB_PROJECT_ID || DEFAULT_PROJECT_ID;
+}
+
+function buildBody(t) {
+  const lines = [
+    `### Deliverable`,
+    t['Deliverable'] || 'N/A',
+    '',
+    `**WBS Ref:** ${t['WBS Ref']}`,
+    `**Phase / Sprint:** ${t['Phase / Sprint']}`,
+    `**Priority:** ${t['Priority']}`,
+    `**Dates:** ${t['start_date']} to ${t['end_date']}`
+  ];
+  if (t['notes']) {
+    lines.push(`**Ceremony / Meeting Notes:** ${t['notes']}`);
+  }
+  return lines.join('\n');
+}
+
+function resolveUserIds(logins) {
+  const unique = [...new Set(logins.filter(Boolean))];
+  if (unique.length === 0) return {};
+  const fields = unique
+    .map((login, idx) => `u${idx}: user(login: ${JSON.stringify(login)}) { id login }`)
+    .join('\n');
+  const data = runGraphQL(`query { ${fields} }`);
+  const map = {};
+  for (const val of Object.values(data)) {
+    if (val && val.login && val.id) {
+      map[val.login] = val.id;
+    }
+  }
+  return map;
+}
+
+function fetchAllItems(projectId) {
+  const items = [];
+  let cursor = null;
+  let hasNextPage = true;
+
+  const itemsQuery = `
+    query($id: ID!, $cursor: String) {
+      node(id: $id) {
+        ... on ProjectV2 {
+          items(first: 100, after: $cursor) {
+            pageInfo {
+              hasNextPage
+              endCursor
+            }
+            nodes {
+              id
+              content {
+                ... on DraftIssue {
+                  id
+                }
+              }
+              titleVal: fieldValueByName(name: "Title") {
+                ... on ProjectV2ItemFieldTextValue {
+                  text
+                }
+              }
+              wbsVal: fieldValueByName(name: "WBS Ref") {
+                ... on ProjectV2ItemFieldTextValue {
+                  text
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  while (hasNextPage) {
+    const data = runGraphQL(itemsQuery, { id: projectId, cursor });
+    const conn = data.node.items;
+    items.push(...conn.nodes);
+    hasNextPage = conn.pageInfo.hasNextPage;
+    cursor = conn.pageInfo.endCursor;
+  }
+  return items;
+}
+
+function toGraphQLValue(val) {
+  if (val.text !== undefined) return `{ text: ${JSON.stringify(val.text)} }`;
+  if (val.date !== undefined) return `{ date: ${JSON.stringify(val.date)} }`;
+  if (val.number !== undefined) return `{ number: ${val.number} }`;
+  if (val.singleSelectOptionId !== undefined) {
+    return `{ singleSelectOptionId: ${JSON.stringify(val.singleSelectOptionId)} }`;
+  }
+  throw new Error(`Unsupported value: ${JSON.stringify(val)}`);
+}
 
 async function main() {
+  const projectId = getProjectId();
   const tasksFile = path.join(__dirname, 'timeline_tasks.json');
   const tasks = JSON.parse(fs.readFileSync(tasksFile, 'utf8'));
   console.log(`Loaded ${tasks.length} tasks from timeline_tasks.json`);
 
-  // 1. Fetch Fields and Options
-  console.log('Fetching project fields...');
+  console.log(`Fetching project metadata & fields for ${projectId}...`);
   const fieldsQuery = `
     query($id: ID!) {
       node(id: $id) {
         ... on ProjectV2 {
+          title
+          url
           fields(first: 50) {
             nodes {
               ... on ProjectV2Field {
@@ -67,204 +162,161 @@ async function main() {
       }
     }
   `;
-  const fieldsData = runGraphQL(fieldsQuery, { id: PROJECT_ID });
+  const fieldsData = runGraphQL(fieldsQuery, { id: projectId });
+  const projectTitle = fieldsData.node.title;
+  const projectUrl = fieldsData.node.url;
   const fields = fieldsData.node.fields.nodes;
   const fieldMap = {};
   for (const f of fields) {
     fieldMap[f.name] = f;
   }
-  console.log(`Found ${fields.length} fields in project.`);
+  console.log(`Target Project: ${projectTitle} (${projectUrl}) — ${fields.length} fields.`);
 
-  // 2. Fetch existing items (paginate up to 100)
-  console.log('Fetching existing items...');
-  const itemsQuery = `
-    query($id: ID!) {
-      node(id: $id) {
-        ... on ProjectV2 {
-          items(first: 100) {
-            nodes {
+  const allLogins = tasks.flatMap(t => (Array.isArray(t.assignees) ? t.assignees : []));
+  const userIdMap = resolveUserIds(allLogins);
+
+  console.log('Fetching existing project items...');
+  const existingItems = fetchAllItems(projectId);
+  const byWbs = new Map();
+  const byTitle = new Map();
+  for (const it of existingItems) {
+    const entry = {
+      itemId: it.id,
+      draftId: it.content?.id || null,
+      title: it.titleVal?.text || '',
+      wbs: it.wbsVal?.text || ''
+    };
+    if (entry.wbs) {
+      if (!byWbs.has(entry.wbs)) byWbs.set(entry.wbs, []);
+      byWbs.get(entry.wbs).push(entry);
+    }
+    if (entry.title) {
+      if (!byTitle.has(entry.title)) byTitle.set(entry.title, []);
+      byTitle.get(entry.title).push(entry);
+    }
+  }
+  console.log(`Found ${existingItems.length} existing items in project.`);
+
+  const createMutation = `
+    mutation($projectId: ID!, $title: String!, $body: String!, $assigneeIds: [ID!]) {
+      addProjectV2DraftIssue(input: { projectId: $projectId, title: $title, body: $body, assigneeIds: $assigneeIds }) {
+        projectItem {
+          id
+          content {
+            ... on DraftIssue {
               id
-              fieldValueByName(name: "Title") {
-                ... on ProjectV2ItemFieldTextValue {
-                  text
-                }
-              }
             }
           }
         }
       }
     }
   `;
-  const itemsData = runGraphQL(itemsQuery, { id: PROJECT_ID });
-  const existingMap = new Map();
-  for (const it of itemsData.node.items.nodes) {
-    const t = it.fieldValueByName?.text;
-    if (t) existingMap.set(t, it.id);
-  }
-  console.log(`Found ${existingMap.size} existing items in project.`);
 
-  // Mutations
-  const createMutation = `
-    mutation($projectId: ID!, $title: String!, $body: String!) {
-      addProjectV2DraftIssue(input: { projectId: $projectId, title: $title, body: $body }) {
-        projectItem {
-          id
-        }
-      }
+  function buildFieldUpdates(itemId, t) {
+    const updates = [];
+    const addField = (fieldName, value) => {
+      const field = fieldMap[fieldName];
+      if (!field) return;
+      updates.push({ fieldId: field.id, value });
+    };
+    const addSelect = (fieldName, optionName) => {
+      const field = fieldMap[fieldName];
+      if (!field || !optionName) return;
+      const opt = field.options?.find(o => o.name.toLowerCase() === optionName.toLowerCase());
+      if (!opt) return;
+      updates.push({ fieldId: field.id, value: { singleSelectOptionId: opt.id } });
+    };
+
+    if (t['WBS Ref']) addField('WBS Ref', { text: String(t['WBS Ref']) });
+    if (t['Deliverable']) addField('Deliverable', { text: String(t['Deliverable']) });
+    if (t['start_date']) addField('Start Date', { date: String(t['start_date']) });
+    if (t['end_date']) addField('End Date', { date: String(t['end_date']) });
+    if (t['Progress'] !== undefined && t['Progress'] !== null) {
+      addField('Progress', { number: Math.round(t['Progress'] * 100) });
     }
-  `;
+    if (t['Phase / Sprint']) addSelect('Phase / Sprint', t['Phase / Sprint']);
 
-  const updateMutation = `
-    mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $value: ProjectV2FieldValue!) {
-      updateProjectV2ItemFieldValue(input: {
-        projectId: $projectId,
-        itemId: $itemId,
-        fieldId: $fieldId,
-        value: $value
-      }) {
-        projectV2Item {
-          id
-        }
-      }
-    }
-  `;
-
-  // 3. Loop through tasks
-  for (let i = 0; i < tasks.length; i++) {
-    const t = tasks[i];
-    const title = `[${t['WBS Ref']}] ${t['Task Name']}`;
-    const body = `### Deliverable\n${t['Deliverable'] || 'N/A'}\n\n**WBS Ref:** ${t['WBS Ref']}\n**Phase / Sprint:** ${t['Phase / Sprint']}\n**Priority:** ${t['Priority']}\n**Dates:** ${t['start_date']} to ${t['end_date']}`;
-
-    let itemId = existingMap.get(title);
-
-    if (!itemId) {
-      const created = runGraphQL(createMutation, {
-        projectId: PROJECT_ID,
-        title: title,
-        body: body
-      });
-      itemId = created.addProjectV2DraftIssue.projectItem.id;
-      existingMap.set(title, itemId);
-    }
-
-    // Set fields
-    // A. WBS Ref
-    if (fieldMap['WBS Ref'] && t['WBS Ref']) {
-      runGraphQL(updateMutation, {
-        projectId: PROJECT_ID,
-        itemId: itemId,
-        fieldId: fieldMap['WBS Ref'].id,
-        value: { text: String(t['WBS Ref']) }
-      });
-    }
-
-    // B. Deliverable
-    if (fieldMap['Deliverable'] && t['Deliverable']) {
-      runGraphQL(updateMutation, {
-        projectId: PROJECT_ID,
-        itemId: itemId,
-        fieldId: fieldMap['Deliverable'].id,
-        value: { text: String(t['Deliverable']) }
-      });
-    }
-
-    // C. Start Date
-    if (fieldMap['Start Date'] && t['start_date']) {
-      runGraphQL(updateMutation, {
-        projectId: PROJECT_ID,
-        itemId: itemId,
-        fieldId: fieldMap['Start Date'].id,
-        value: { date: String(t['start_date']) }
-      });
-    }
-
-    // D. End Date
-    if (fieldMap['End Date'] && t['end_date']) {
-      runGraphQL(updateMutation, {
-        projectId: PROJECT_ID,
-        itemId: itemId,
-        fieldId: fieldMap['End Date'].id,
-        value: { date: String(t['end_date']) }
-      });
-    }
-
-    // E. Progress
-    if (fieldMap['Progress'] !== undefined && fieldMap['Progress'] !== null && t['Progress'] !== undefined && t['Progress'] !== null) {
-      runGraphQL(updateMutation, {
-        projectId: PROJECT_ID,
-        itemId: itemId,
-        fieldId: fieldMap['Progress'].id,
-        value: { number: Math.round(t['Progress'] * 100) }
-      });
-    }
-
-    // F. Phase / Sprint
-    if (fieldMap['Phase / Sprint'] && t['Phase / Sprint']) {
-      const opt = fieldMap['Phase / Sprint'].options?.find(o => o.name === t['Phase / Sprint']);
-      if (opt) {
-        runGraphQL(updateMutation, {
-          projectId: PROJECT_ID,
-          itemId: itemId,
-          fieldId: fieldMap['Phase / Sprint'].id,
-          value: { singleSelectOptionId: opt.id }
-        });
-      }
-    }
-
-    // G. Assigned Role
-    if (fieldMap['Assigned Role'] && t['Assigned Role']) {
+    if (t['Assigned Role']) {
       let roleVal = t['Assigned Role'];
       try {
         const parsed = JSON.parse(roleVal);
         if (Array.isArray(parsed) && parsed.length > 0) roleVal = parsed[0];
       } catch (e) {}
-      const opt = fieldMap['Assigned Role'].options?.find(o => o.name === roleVal);
-      if (opt) {
-        runGraphQL(updateMutation, {
-          projectId: PROJECT_ID,
-          itemId: itemId,
-          fieldId: fieldMap['Assigned Role'].id,
-          value: { singleSelectOptionId: opt.id }
-        });
-      }
+      addSelect('Assigned Role', roleVal);
     }
 
-    // H. Priority
-    if (fieldMap['Priority'] && t['Priority']) {
-      const opt = fieldMap['Priority'].options?.find(o => o.name === t['Priority']);
-      if (opt) {
-        runGraphQL(updateMutation, {
-          projectId: PROJECT_ID,
-          itemId: itemId,
-          fieldId: fieldMap['Priority'].id,
-          value: { singleSelectOptionId: opt.id }
-        });
-      }
+    if (t['Priority']) addSelect('Priority', t['Priority']);
+
+    if (t['Status']) {
+      let statusName = 'Todo';
+      if (t['Status'] === 'Done') statusName = 'Done';
+      else if (t['Status'] === 'Ongoing' || t['Status'] === 'In Progress') statusName = 'In Progress';
+      else if (t['Status'] === 'Not Started' || t['Status'] === 'Todo') statusName = 'Todo';
+      addSelect('Status', statusName);
     }
 
-    // I. Status
-    if (fieldMap['Status'] && t['Status']) {
-      let statusName = "Todo";
-      if (t['Status'] === 'Done') statusName = "Done";
-      else if (t['Status'] === 'Ongoing') statusName = "In Progress";
-      else if (t['Status'] === 'Not Started') statusName = "Todo";
-
-      const opt = fieldMap['Status'].options?.find(o => o.name.toLowerCase() === statusName.toLowerCase() || o.name.toLowerCase() === t['Status'].toLowerCase());
-      if (opt) {
-        runGraphQL(updateMutation, {
-          projectId: PROJECT_ID,
-          itemId: itemId,
-          fieldId: fieldMap['Status'].id,
-          value: { singleSelectOptionId: opt.id }
-        });
-      }
-    }
-
-    console.log(`[${i + 1}/${tasks.length}] Synced: ${title}`);
-    await sleep(50);
+    return updates.map(u => ({ itemId, ...u }));
   }
 
-  console.log(`\n🎉 Success! All ${tasks.length} items synced to GitHub Project: https://github.com/orgs/ILT-ALICA/projects/1`);
+  // First pass: create any missing DraftIssues
+  const resolvedTasks = [];
+  for (const t of tasks) {
+    const title = `[${t['WBS Ref']}] ${t['Task Name']}`;
+    const body = buildBody(t);
+    const assigneeIds = (Array.isArray(t.assignees) ? t.assignees : [])
+      .map(login => userIdMap[login])
+      .filter(Boolean);
+
+    let matches = byWbs.get(String(t['WBS Ref'])) || byTitle.get(title) || [];
+    let createdNew = false;
+
+    if (matches.length === 0) {
+      const created = runGraphQL(createMutation, {
+        projectId,
+        title,
+        body,
+        assigneeIds
+      });
+      const item = created.addProjectV2DraftIssue.projectItem;
+      matches = [{ itemId: item.id, draftId: item.content?.id || null, title, wbs: String(t['WBS Ref']) }];
+      byWbs.set(String(t['WBS Ref']), matches);
+      createdNew = true;
+      console.log(`Created draft item: ${title}`);
+    }
+
+    resolvedTasks.push({ t, title, body, assigneeIds, matches, createdNew });
+  }
+
+  // Second pass: batch DraftIssue updates and field updates into chunks of 30 mutations per GraphQL call
+  const mutationOps = [];
+  for (const { t, title, body, assigneeIds, matches, createdNew } of resolvedTasks) {
+    for (const m of matches) {
+      if (!createdNew && m.draftId) {
+        const assigneesLit = `[${assigneeIds.map(id => JSON.stringify(id)).join(', ')}]`;
+        mutationOps.push(
+          `updateProjectV2DraftIssue(input: { draftIssueId: ${JSON.stringify(m.draftId)}, title: ${JSON.stringify(title)}, body: ${JSON.stringify(body)}, assigneeIds: ${assigneesLit} }) { draftIssue { id } }`
+        );
+      }
+      for (const u of buildFieldUpdates(m.itemId, t)) {
+        mutationOps.push(
+          `updateProjectV2ItemFieldValue(input: { projectId: ${JSON.stringify(projectId)}, itemId: ${JSON.stringify(u.itemId)}, fieldId: ${JSON.stringify(u.fieldId)}, value: ${toGraphQLValue(u.value)} }) { projectV2Item { id } }`
+        );
+      }
+    }
+  }
+
+  const CHUNK_SIZE = 30;
+  const totalChunks = Math.ceil(mutationOps.length / CHUNK_SIZE);
+  console.log(`Executing ${mutationOps.length} mutations in ${totalChunks} batched GraphQL calls...`);
+
+  for (let c = 0; c < totalChunks; c++) {
+    const chunk = mutationOps.slice(c * CHUNK_SIZE, (c + 1) * CHUNK_SIZE);
+    const body = chunk.map((op, idx) => `m${idx}: ${op}`).join('\n');
+    runGraphQL(`mutation {\n${body}\n}`);
+    console.log(`[Batch ${c + 1}/${totalChunks}] Applied ${chunk.length} updates.`);
+  }
+
+  console.log(`\nSuccess! All ${tasks.length} tasks synced to GitHub Project: ${projectUrl}`);
 }
 
 main().catch(err => {

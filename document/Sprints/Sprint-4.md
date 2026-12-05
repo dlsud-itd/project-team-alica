@@ -1,7 +1,7 @@
 <!-- Generated automatically from GitHub Discussion #63 -->
 <!-- Source URL: https://github.com/dlsud-itd/project-team-alica/discussions/63 -->
 
-# Sprint Ceremony Document: Sprint
+# Sprint Ceremony Document: Sprint 4
 
 > **Project:** Checkpoint (Team ALICA)  
 > **Author:** @MagnoBiancaLauryn  

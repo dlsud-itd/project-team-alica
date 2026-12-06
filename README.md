@@ -140,3 +140,6 @@ Run these commands from the root with `--prefix frontend` or directly inside the
 - `npm start`: starts the Angular development server
 - `npm run build`: builds the Angular application for production
 - `npm test`: runs frontend unit tests with Vitest
+
+## Project Presentation
+**Video Recording:** [Watch our Project Presentation](https://www.youtube.com/watch?v=MFHU4Zhm7EM)
